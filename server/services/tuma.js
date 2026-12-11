@@ -51,6 +51,7 @@ export async function initiateCollection({ amountCents, phone, reference, purpos
       providerRef: `sandbox_${Date.now().toString(36)}`,
       status: 'pending',
       sandbox: true,
+      stkPrompt: false,
     };
   }
   const data = await tumaFetch('/payments/collect', {
@@ -67,7 +68,14 @@ export async function initiateCollection({ amountCents, phone, reference, purpos
   });
   const providerRef = data.id || data.reference || data.transaction_id || data.payment_id;
   if (!providerRef) throw new Error('Payment provider did not return a transaction reference.');
-  return { provider: 'tuma', providerRef: String(providerRef), status: normalizeStatus(data), sandbox: false };
+  const stkPrompt = data.stk_sent === true || data.stkPrompt === true || data.stk !== false;
+  return {
+    provider: 'tuma',
+    providerRef: String(providerRef),
+    status: normalizeStatus(data),
+    sandbox: false,
+    stkPrompt,
+  };
 }
 
 export async function checkCollectionStatus(providerRef) {

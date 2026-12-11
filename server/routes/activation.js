@@ -84,7 +84,12 @@ router.post('/initiate', requireAuth, wrap(async (req, res) => {
     amountCents: feeCents,
     phone,
     maskedPhone: maskPhone(phone),
-    message: 'Confirm the number, then enter your M-Pesa PIN to complete the payment.',
+    message: collection.sandbox
+      ? 'Your account is ready. Activate it to start earning. (Sandbox mode — no M-Pesa prompt will appear.)'
+      : 'Check your phone for an M-Pesa prompt. Enter your PIN to complete the activation payment.',
+    instructions: collection.sandbox
+      ? null
+      : ['A push notification has been sent to your M-Pesa SIM toolkit.', 'Open the prompt and enter your 4-digit M-Pesa PIN.', 'Your account will be activated automatically once the payment is confirmed.'],
   });
 }));
 

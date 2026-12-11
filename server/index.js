@@ -93,11 +93,9 @@ app.use('/api', (req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     const origin = req.headers.origin;
     if (origin) {
-      const allowed = new Set([config.appOrigin]);
-      if (req.headers.host) {
-        allowed.add(`https://${req.headers.host}`);
-        allowed.add(`http://${req.headers.host}`);
-      }
+      const allowed = new Set([config.appOrigin])
+        .add(`https://${req.headers.host}`)
+        .add(`http://${req.headers.host}`);
       if (!allowed.has(origin)) {
         return res.status(403).json({ error: 'This request was blocked for security reasons.' });
       }

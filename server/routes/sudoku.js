@@ -90,10 +90,15 @@ router.post('/pay', requireActive, wrap(async (req, res) => {
 
     await db.prepare('UPDATE payments SET provider_ref = ?, meta = ? WHERE id = ?')
       .run(initiated.providerRef, JSON.stringify({ sandbox: initiated.sandbox }), paymentId);
-    const confirmed = await confirmCollection({ providerRef: initiated.providerRef, pin });
-    if (confirmed.status !== 'paid') {
-      await db.prepare(`UPDATE payments SET status = 'failed' WHERE id = ?`).run(paymentId);
-      throw new HttpError(402, 'Payment was not completed. The board was not opened.');
+
+    if (initiated.sandbox) {
+      await db.prepare(`UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?`).run(nowIso(), paymentId);
+    } else {
+      const confirmed = await confirmCollection({ providerRef: initiated.providerRef, pin });
+      if (confirmed.status !== 'paid') {
+        await db.prepare(`UPDATE payments SET status = 'failed' WHERE id = ?`).run(paymentId);
+        throw new HttpError(402, 'Payment was not completed. The board was not opened.');
+      }
     }
   } catch (error) {
     if (error instanceof HttpError) throw error;

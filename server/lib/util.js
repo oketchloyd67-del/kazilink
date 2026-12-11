@@ -61,9 +61,12 @@ export function formatKes(cents) {
 
 export function normalizePhone(input) {
   const digits = String(input || '').replace(/[^\d]/g, '');
-  if (/^0(7|1)\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
-  if (/^254(7|1)\d{8}$/.test(digits)) return digits;
-  if (/^(7|1)\d{8}$/.test(digits)) return `254${digits}`;
+  // Kenyan mobile: 07xx xxx xxx, 01xx xxx xxx (some landlines)
+  // International: 2547x, 2541x, or +2547x, +2541x
+  if (/^0[17]\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
+  if (/^254[17]\d{8}$/.test(digits)) return digits;
+  if (/^\+?254[17]\d{8}$/.test(digits)) return digits.replace(/^\+/, '');
+  if (/^[17]\d{8}$/.test(digits)) return `254${digits}`;
   return null;
 }
 
