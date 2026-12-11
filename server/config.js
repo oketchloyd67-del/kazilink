@@ -38,7 +38,7 @@ export const config = {
   activationFeeCents: int(process.env.ACTIVATION_FEE_CENTS, 10000),
   referralCommissionPercent: 20,
   currency: 'KES',
-  whatsappChannelUrl: process.env.WHATSAPP_CHANNEL_URL || 'https://whatsapp.com/channel/',
+  whatsappChannelUrl: process.env.WHATSAPP_CHANNEL_URL || 'https://whatsapp.com/channel/0029VbEA4yK4NVidGpkDQP08',
   leaderboard: {
     voucherCents: int(process.env.LEADERBOARD_VOUCHER_CENTS, 100000),
     claimFeeCents: int(process.env.LEADERBOARD_CLAIM_FEE_CENTS, 10000),
@@ -53,7 +53,7 @@ export const config = {
     privateKey: process.env.VAPID_PRIVATE_KEY || '',
     subject: process.env.VAPID_SUBJECT || 'mailto:no-reply@kazilink.app',
   },
-  supportEmail: process.env.SUPPORT_INBOX || (process.env.ADMIN_EMAIL || 'admin@kazilink.app'),
+  supportEmail: process.env.SUPPORT_INBOX || process.env.TUMA_EMAIL || (process.env.ADMIN_EMAIL || 'admin@kazilink.app'),
 
   adminEmail: (process.env.ADMIN_EMAIL || 'admin@kazilink.app').toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD || 'Vermon0)0@2',
@@ -61,10 +61,12 @@ export const config = {
   otpTtlMinutes: int(process.env.OTP_TTL_MINUTES, 10),
 
   tuma: {
-    baseUrl: process.env.TUMA_API_BASE || '',
+    baseUrl: process.env.TUMA_API_BASE || process.env.TUMA_CALLBACK_URL || '',
     apiKey: process.env.TUMA_API_KEY || '',
     accountId: process.env.TUMA_ACCOUNT_ID || '',
-    configured: Boolean(process.env.TUMA_API_KEY && process.env.TUMA_API_BASE),
+    callbackUrl: process.env.TUMA_CALLBACK_URL || '',
+    email: process.env.TUMA_EMAIL || '',
+    configured: Boolean(process.env.TUMA_API_KEY && (process.env.TUMA_API_BASE || process.env.TUMA_CALLBACK_URL)),
   },
 
   email: {

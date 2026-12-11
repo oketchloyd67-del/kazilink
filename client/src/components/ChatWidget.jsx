@@ -34,11 +34,19 @@ export default function ChatWidget() {
   const [ticketsLoading, setTicketsLoading] = useState(false);
   const [ticketBusy, setTicketBusy] = useState(false);
   const logRef = useRef(null);
+  const [supportEmail, setSupportEmail] = useState('');
 
   useEffect(() => {
     if (!open) return;
     window.setTimeout(() => logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }), 60);
   }, [messages, open, escalate]);
+
+  useEffect(() => {
+    if (!open) return;
+    api('/support/support-email')
+      .then((data) => setSupportEmail(data?.supportEmail || ''))
+      .catch(() => {});
+  }, [open]);
 
   useEffect(() => {
     if (!open || tab !== 'requests') return;
@@ -157,6 +165,7 @@ export default function ChatWidget() {
                 <form className="chat-escalate" onSubmit={sendRequest}>
                   <strong>Send this request to the team</strong>
                   <p className="tiny muted">The admin inbox receives your account details with the message. Replies appear in notifications.</p>
+                  <p className="tiny muted">Prefer email? <a href={`mailto:${supportEmail}`} className="chat-email-link">Email us</a></p>
                   <Field label="Category">
                     <select className="select" value={category} onChange={(event) => setCategory(event.target.value)}>
                       {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}

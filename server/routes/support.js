@@ -44,6 +44,10 @@ router.post('/message', ticketLimiter, wrap(async (req, res) => {
   });
 }));
 
+router.get('/support-email', (_req, res) => {
+  res.json({ supportEmail: config.supportEmail });
+});
+
 router.get('/messages', wrap(async (req, res) => {
   const rows = db.prepare(`SELECT id, category, message, status, admin_reply, replied_at, created_at
     FROM support_messages WHERE user_id = ? ORDER BY id DESC LIMIT 25`).all(req.user.id);

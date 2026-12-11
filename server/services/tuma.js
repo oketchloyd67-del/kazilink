@@ -62,6 +62,7 @@ export async function initiateCollection({ amountCents, phone, reference, purpos
       reference,
       description: purpose === 'activation' ? 'KaziLink account activation' : 'KaziLink Sudoku entry',
       account_id: config.tuma.accountId || undefined,
+      callback_url: config.tuma.callbackUrl || undefined,
     }),
   });
   const providerRef = data.id || data.reference || data.transaction_id || data.payment_id;
