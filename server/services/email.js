@@ -55,32 +55,6 @@ function shell(title, bodyHtml) {
   </div>`;
 }
 
-export async function sendOtpEmail({ to, name, code, purpose }) {
-  const isActivation = purpose === 'activation';
-  const isPassword = purpose === 'password';
-  const subject = isActivation
-    ? 'Your KaziLink activation code'
-    : isPassword
-      ? 'Your KaziLink password change code'
-      : 'Your KaziLink sign-in verification code';
-  const intro = isActivation
-    ? 'Your activation payment was received. Enter this code to verify your identity and activate your account.'
-    : isPassword
-      ? 'Use this code to confirm the password change you requested while signed in.'
-      : 'We noticed a sign-in from a new device or location. Enter this code to continue.';
-  const text = `Hi ${name},\n\n${intro}\n\nCode: ${code}\n\nThis code expires in ${config.otpTtlMinutes} minutes. If this was not you, change your password immediately.\n\nKaziLink`;
-  const html = `
-  <div style="font-family:Inter,Arial,sans-serif;background:#f6f5fb;padding:32px">
-    <div style="max-width:520px;margin:auto;background:#fff;border-radius:20px;padding:32px;border:1px solid #ece9f7">
-      <div style="font-size:13px;font-weight:700;letter-spacing:.12em;color:#6d5dfc">KAZILINK</div>
-      <h2 style="margin:18px 0 8px;color:#1b1630">${isActivation ? 'Activate your account' : isPassword ? 'Confirm your password change' : 'Verify this sign-in'}</h2>
-      <p style="color:#5c5670;line-height:1.6">Hi ${name}, ${intro.toLowerCase()}</p>
-      <div style="margin:24px 0;padding:18px;text-align:center;background:#f4f1ff;border-radius:14px;font-size:34px;font-weight:800;letter-spacing:10px;color:#4b33d6">${code}</div>
-      <p style="color:#837d97;font-size:13px">The code expires in ${config.otpTtlMinutes} minutes. If you did not request it, ignore this email.</p>
-    </div>
-  </div>`;
-  return sendMail({ to, subject, html, text });
-}
 
 export async function sendPaymentReceipt({ to, name, title, amountCents, reference, detail }) {
   const amount = `KSh ${(amountCents / 100).toLocaleString('en-KE', { minimumFractionDigits: 2 })}`;

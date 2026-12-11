@@ -23,7 +23,7 @@ export default function ChatWidget() {
   const [messages, setMessages] = useState([
     {
       role: 'bot',
-      text: 'Hi, I can answer questions about activation, earning, withdrawals, training, two-factor authentication and account safety. What do you need help with?',
+      text: 'Hi, I can answer questions about activation, earning, withdrawals, training and account safety. What do you need help with?',
       suggestions: ['How do I activate my account?', 'What are the withdrawal limits?', 'Tell me about the training courses', 'How do I enable notifications?'],
     },
   ]);

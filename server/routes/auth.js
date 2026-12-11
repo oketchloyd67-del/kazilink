@@ -4,43 +4,31 @@ import { db, ensureWallet } from '../db.js';
 import { config } from '../config.js';
 import {
   HttpError,
-  addMinutes,
   isStrongEnough,
   makePublicId,
-  maskEmail,
   normalizePhone,
   nowIso,
-  otpHash,
-  sixDigitCode,
   wrap,
 } from '../lib/util.js';
 import { rateLimit } from '../lib/ratelimit.js';
-import { getSecurity } from '../services/security.js';
 import {
-  attachUser,
   clearSessionCookie,
-  createLoginChallenge,
   createSession,
   createUserNotification,
-  deviceNeedsOtp,
-  otpDevCode,
   publicUser,
   registerKnownDevice,
   requireAuth,
   revokeAllSessions,
   revokeSession,
-  sendLoginOtp,
   setSessionCookie,
-  verifyLoginChallenge,
 } from '../services/auth.js';
 
 const router = express.Router();
+const authLimiter = rateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: 'auth' });
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-7291', 12);
-
-const authLimiter = rateLimit({ windowMs: 10 * 60_000, max: 30, keyPrefix: 'auth' });
-const otpLimiter = rateLimit({ windowMs: 10 * 60_000, max: 40, keyPrefix: 'otp' });
 
 function timeGreeting() {
   const hour = Number(new Intl.DateTimeFormat('en-GB', {
@@ -146,65 +134,9 @@ router.post('/login', authLimiter, wrap(async (req, res) => {
   const dev = String(deviceId || '').slice(0, 100);
   if (!dev) throw new HttpError(400, 'Missing device identifier. Refresh the page and try again.');
 
-  const security = getSecurity(user.id);
-  const authenticatorRequired = Boolean(security.totp_confirmed_at && security.twofa_method === 'authenticator');
-  const check = authenticatorRequired
-    ? { required: true, reason: 'two_factor' }
-    : deviceNeedsOtp(user, dev, req);
-  if (check.required) {
-    const challenge = createLoginChallenge(user, dev, req, check.reason);
-    if (challenge.method === 'authenticator') {
-      return res.json({
-        otpRequired: true,
-        challengeId: challenge.challengeId,
-        twoFactorMethod: 'authenticator',
-        reason: check.reason,
-        message: 'Enter the 6-digit code from your authenticator app to finish signing in.',
-      });
-    }
-    await sendLoginOtp({ user, challengeId: challenge.challengeId, code: challenge.code });
-    return res.json({
-      otpRequired: true,
-      challengeId: challenge.challengeId,
-      twoFactorMethod: 'email',
-      maskedEmail: maskEmail(user.email),
-      reason: check.reason,
-      message: check.reason === 'new_location'
-        ? 'We noticed a sign-in from a new location. Enter the code we emailed you.'
-        : 'We noticed a sign-in from a new device. Enter the code we emailed you.',
-      devCode: otpDevCode(challenge.code),
-    });
-  }
-
   registerKnownDevice(user.id, dev, req);
   setSessionCookie(res, createSession(user.id, req, dev));
   res.json(loginPayload(user));
-}));
-
-router.post('/login/otp', otpLimiter, wrap(async (req, res) => {
-  const { challengeId, code } = req.body || {};
-  if (!challengeId) throw new HttpError(400, 'Missing sign-in challenge.');
-  const { user, deviceId } = verifyLoginChallenge(String(challengeId), code);
-  if (user.status === 'suspended') throw new HttpError(403, 'This account is suspended. Use the in-app support form for help.');
-  registerKnownDevice(user.id, deviceId, req);
-  setSessionCookie(res, createSession(user.id, req, deviceId));
-  res.json(loginPayload(user));
-}));
-
-router.post('/login/resend', otpLimiter, wrap(async (req, res) => {
-  const challengeId = String(req.body?.challengeId || '');
-  const challenge = db.prepare('SELECT * FROM login_challenges WHERE id = ?').get(challengeId);
-  if (!challenge || challenge.consumed_at) throw new HttpError(400, 'This sign-in attempt has expired. Please log in again.');
-  if (new Date(challenge.expires_at) < new Date()) throw new HttpError(400, 'This sign-in attempt has expired. Please log in again.');
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(challenge.user_id);
-  if (challenge.method === 'authenticator') {
-    throw new HttpError(400, 'Your authenticator app generates a new code automatically. Open it and enter the current code.');
-  }
-  const code = sixDigitCode();
-  db.prepare('UPDATE login_challenges SET code_hash = ?, expires_at = ?, attempts = 0 WHERE id = ?')
-    .run(otpHash(code, user.id), addMinutes(config.otpTtlMinutes), challengeId);
-  await sendLoginOtp({ user, challengeId, code });
-  res.json({ message: `A new code was sent to ${maskEmail(user.email)}.`, devCode: otpDevCode(code) });
 }));
 
 router.post('/logout', wrap(async (req, res) => {
@@ -220,7 +152,6 @@ router.post('/logout-all', requireAuth, wrap(async (req, res) => {
 }));
 
 router.get('/me', wrap(async (req, res) => {
-  // attachUser already runs for all /api routes via index.js middleware
   if (!req.user) return res.status(401).json({ user: null });
   res.json({ user: publicUser(req.user) });
 }));

@@ -38,7 +38,7 @@ const TERMS = [
   },
   {
     title: '8. Changes and liability',
-    body: 'Features, fees and reward rules may change with notice in the app or the WhatsApp channel. KaziLink is not liable for losses caused by sharing your password, OTP or M-Pesa PIN, by using the wrong crypto address or network, or by network failures outside our control.',
+    body: 'Features, fees and reward rules may change with notice in the app or the WhatsApp channel. KaziLink is not liable for losses caused by sharing your password or M-Pesa PIN, by using the wrong crypto address or network, or by network failures outside our control.',
   },
 ];
 
@@ -65,11 +65,11 @@ const PRIVACY = [
   },
   {
     title: 'Your choices',
-    body: 'You can update your password, enable two-factor authentication, sign out all devices, turn off notifications and request account deletion through support. You may request a copy or correction of your account details through the support form.',
+    body: 'You can update your password, sign out all devices, turn off notifications and request account deletion through support. You may request a copy or correction of your account details through the support form.',
   },
   {
     title: 'Security',
-    body: 'We use hashed passwords, secure session cookies, rate limiting, origin checks, two-factor authentication options and admin review for payouts. No system is perfectly secure: protect your password, OTP and PIN, and report suspicious activity immediately using the support form.',
+    body: 'We use hashed passwords, secure session cookies, rate limiting, origin checks and admin review for payouts. No system is perfectly secure: protect your password and PIN, and report suspicious activity immediately using the support form.',
   },
 ];
 
@@ -112,7 +112,7 @@ export default function Legal({ kind = 'terms' }) {
         <div className="legal-note">
           <Icon name="shield" size={18} />
           <p>
-            KaziLink never asks for your M-Pesa PIN, your password or a one-time code by email, WhatsApp or chat.
+            KaziLink never asks for your M-Pesa PIN or your password by email, WhatsApp or chat.
             All support requests are handled through the verified in-app support form.
           </p>
         </div>

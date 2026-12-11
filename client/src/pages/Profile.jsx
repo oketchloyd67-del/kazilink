@@ -45,16 +45,9 @@ export default function Profile() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [confirmError, setConfirmError] = useState('');
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const [twoFAOpen, setTwoFAOpen] = useState(false);
-  const [setup, setSetup] = useState(null);
-  const [totpCode, setTotpCode] = useState('');
-  const [twoFABusy, setTwoFABusy] = useState(false);
-  const [twoFAError, setTwoFAError] = useState('');
   const [pushState, setPushState] = useState(() => notificationState());
   const [pushBusy, setPushBusy] = useState(false);
   const [subscribedDevices, setSubscribedDevices] = useState(0);
-  const security = useResource('/auth/security');
-
   const referralLink = user ? `${window.location.origin}/signup?ref=${encodeURIComponent(user.publicId)}` : '';
 
   useEffect(() => {
@@ -76,50 +69,7 @@ export default function Profile() {
     }
   };
 
-  const useEmailTwoFactor = async () => {
-    setTwoFABusy(true);
-    setTwoFAError('');
-    try {
-      const data = await api('/auth/security/email', { method: 'POST' });
-      push(data.message, 'success', 6000);
-      security.reload();
-    } catch (error) {
-      setTwoFAError(error.message);
-    } finally {
-      setTwoFABusy(false);
-    }
-  };
 
-  const startAuthenticator = async () => {
-    setTwoFABusy(true);
-    setTwoFAError('');
-    try {
-      const data = await api('/auth/security/totp/setup', { method: 'POST' });
-      setSetup(data);
-      setTotpCode('');
-      setTwoFAOpen(true);
-    } catch (error) {
-      setTwoFAError(error.message);
-    } finally {
-      setTwoFABusy(false);
-    }
-  };
-
-  const confirmAuthenticator = async (event) => {
-    event.preventDefault();
-    setTwoFABusy(true);
-    setTwoFAError('');
-    try {
-      const data = await api('/auth/security/totp/verify', { method: 'POST', body: { code: totpCode.trim() } });
-      push(data.message, 'success', 7000);
-      setTwoFAOpen(false);
-      security.reload();
-    } catch (error) {
-      setTwoFAError(error.message);
-    } finally {
-      setTwoFABusy(false);
-    }
-  };
 
   const resetCookieChoice = () => {
     try { localStorage.removeItem('kazilink:cookie-consent'); } catch {}
@@ -206,32 +156,11 @@ export default function Profile() {
               </div>
               <span className="pill active">Active</span>
             </div>
-            <div className="settings-row">
-              <div className="grow">
-                <strong>Two-factor authentication</strong>
-                <span>
-                  {security.data?.method === 'authenticator'
-                    ? 'Authenticator app code required on every sign-in.'
-                    : 'Email code required on new devices and locations.'}
-                </span>
-              </div>
-              <span className="pill active">{security.data?.method === 'authenticator' ? 'Authenticator' : 'Email code'}</span>
-            </div>
             <div className="row wrap mt-3">
               <button type="button" className="btn btn-soft btn-sm" onClick={() => setPasswordOpen(true)}>
                 <Icon name="key" size={14} /> Change password
               </button>
-              {security.data?.authenticatorEnabled ? (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={useEmailTwoFactor} disabled={twoFABusy}>
-                  {twoFABusy ? <><Spinner small label="Saving method" /> Saving…</> : 'Use email code instead'}
-                </button>
-              ) : (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={startAuthenticator} disabled={twoFABusy}>
-                  {twoFABusy ? <><Spinner small label="Starting setup" /> Starting…</> : <><Icon name="shield" size={14} /> Set up authenticator app</>}
-                </button>
-              )}
             </div>
-            {twoFAError && <div className="mini-note warn mt-2" role="alert">{twoFAError}</div>}
             <div className="row wrap mt-3">
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmOpen(true)}>
                 <Icon name="logout" size={14} /> Sign out everywhere
@@ -409,7 +338,7 @@ export default function Profile() {
             <details>
               <summary className="small strong" style={{ cursor: 'pointer', padding: '6px 0' }}>I did not get my activation email.</summary>
               <p className="small muted" style={{ lineHeight: 1.55 }}>
-                Check your spam folder, then use “Resend code” on the activation screen. The code expires after 10 minutes.
+                Check your spam folder. Activation is completed automatically once your M-Pesa payment is approved.
               </p>
             </details>
           </section>
@@ -423,50 +352,10 @@ export default function Profile() {
       <ChangePassword open={passwordOpen} onClose={() => setPasswordOpen(false)} />
 
       <Modal
-        open={twoFAOpen}
-        onClose={twoFABusy ? undefined : () => setTwoFAOpen(false)}
-        title="Set up authenticator app"
-        description="Use Google Authenticator, Authy or any TOTP app. Keep the key private."
-        size="sm"
-        hideClose={twoFABusy}
-      >
-        <form className="stack" onSubmit={confirmAuthenticator}>
-          {twoFAError && <div className="mini-note warn" role="alert">{twoFAError}</div>}
-          {setup && (
-            <>
-              <div className="mini-note">
-                <strong>1. Add this key to your app</strong>
-                <div className="setup-key">{setup.secret}</div>
-                <a className="link-btn" href={setup.otpauthUrl}>Open in authenticator app</a>
-              </div>
-              <Field label="2. Enter the 6-digit code" hint="The code changes every 30 seconds.">
-                <input
-                  className="input otp-input"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={totpCode}
-                  onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                  autoFocus
-                  required
-                />
-              </Field>
-            </>
-          )}
-          <div className="modal-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => setTwoFAOpen(false)} disabled={twoFABusy}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={twoFABusy || totpCode.length !== 6}>
-              {twoFABusy ? <><Spinner small label="Confirming authenticator" /> Confirming…</> : 'Enable authenticator'}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal
         open={confirmOpen}
         onClose={loggingOut ? undefined : () => setConfirmOpen(false)}
         title="Sign out everywhere?"
-        description="All active sessions on every device will end. You will need to log in again, with an emailed code on new devices."
+        description="All active sessions on every device will end. You will need to log in again."
         size="sm"
         hideClose={loggingOut}
       >

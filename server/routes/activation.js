@@ -11,15 +11,12 @@ import {
   wrap,
 } from '../lib/util.js';
 import { getSettingInt } from '../lib/settings.js';
-import { emailConfigured, sendOtpEmail, sendPaymentReceipt } from '../services/email.js';
+import { emailConfigured, sendPaymentReceipt } from '../services/email.js';
 import { checkCollectionStatus, confirmCollection, initiateCollection } from '../services/tuma.js';
 import {
   createUserNotification,
-  issueOtp,
-  otpDevCode,
   publicUser,
   requireAuth,
-  verifyOtpCode,
   createSession,
   revokeAllSessions,
   registerKnownDevice,
@@ -36,8 +33,6 @@ function latestPayment(userId) {
 router.get('/', requireAuth, wrap(async (req, res) => {
   const feeCents = getSettingInt('activation_fee_cents', config.activationFeeCents);
   const payment = latestPayment(req.user.id);
-  const pendingOtp = db.prepare(`SELECT id, expires_at FROM otp_codes WHERE user_id = ? AND purpose = 'activation'
-    AND consumed_at IS NULL AND expires_at > ? ORDER BY id DESC LIMIT 1`).get(req.user.id, nowIso());
   res.json({
     status: req.user.status,
     feeCents,
@@ -50,7 +45,7 @@ router.get('/', requireAuth, wrap(async (req, res) => {
       phone: payment.phone,
       createdAt: payment.created_at,
     } : null,
-    awaitingOtp: Boolean(pendingOtp) || (payment?.status === 'paid' && req.user.status !== 'active'),
+    awaitingOtp: false,
     maskedEmail: maskEmail(req.user.email),
   });
 }));
@@ -120,20 +115,11 @@ router.get('/payment/:id', requireAuth, wrap(async (req, res) => {
     if (req.user.status === 'active') {
       return res.json({ status: 'paid', active: true, user: publicUser(req.user) });
     }
-    const pending = db.prepare(`SELECT id FROM otp_codes WHERE user_id = ? AND purpose = 'activation'
-      AND consumed_at IS NULL AND expires_at > ? ORDER BY id DESC LIMIT 1`).get(req.user.id, nowIso());
-    let code = null;
-    if (!pending) {
-      code = issueOtp(req.user.id, 'activation');
-      await sendOtpEmail({ to: req.user.email, name: req.user.first_name, code: code.code, purpose: 'activation' });
-    }
     return res.json({
       status: 'paid',
-      otpRequired: true,
+      otpRequired: false,
       maskedEmail: maskEmail(req.user.email),
-      message: 'Payment received. Enter the 6-digit code we emailed you to activate your account.',
-      devCode: code ? otpDevCode(code.code) : undefined,
-      emailDelivery: emailConfigured ? 'email' : 'console',
+      message: 'Payment received. Your account will be activated momentarily.',
     });
   }
 
@@ -148,13 +134,10 @@ router.post('/pay', requireAuth, wrap(async (req, res) => {
     .get(paymentId, req.user.id);
   if (!payment) throw new HttpError(404, 'Payment not found.');
   if (payment.status === 'paid') {
-    const code = issueOtp(req.user.id, 'activation');
-    await sendOtpEmail({ to: req.user.email, name: req.user.first_name, code: code.code, purpose: 'activation' });
     return res.json({
-      otpRequired: true,
+      otpRequired: false,
       maskedEmail: maskEmail(req.user.email),
-      message: 'Payment already received. Enter the activation code we emailed you.',
-      devCode: otpDevCode(code.code),
+      message: 'Payment already received. Your account is being activated.',
     });
   }
   if (payment.status !== 'pending') throw new HttpError(409, 'This payment can no longer be completed. Start a new payment.');
@@ -174,15 +157,11 @@ router.post('/pay', requireAuth, wrap(async (req, res) => {
   }
 
   db.prepare(`UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?`).run(nowIso(), payment.id);
-  const code = issueOtp(req.user.id, 'activation');
-  await sendOtpEmail({ to: req.user.email, name: req.user.first_name, code: code.code, purpose: 'activation' });
 
   res.json({
-    otpRequired: true,
+    otpRequired: false,
     maskedEmail: maskEmail(req.user.email),
-    message: `Payment received. Enter the 6-digit code sent to ${maskEmail(req.user.email)} to verify your identity.`,
-    devCode: otpDevCode(code.code),
-    emailDelivery: emailConfigured ? 'email' : 'console',
+    message: `Payment received. Your account is being activated.`,
   });
 }));
 
@@ -193,8 +172,6 @@ router.post('/verify', requireAuth, wrap(async (req, res) => {
   const payment = db.prepare(`SELECT * FROM payments WHERE user_id = ? AND purpose = 'activation' AND status = 'paid'
     ORDER BY id DESC LIMIT 1`).get(req.user.id);
   if (!payment) throw new HttpError(400, 'Complete your activation payment first.');
-
-  verifyOtpCode(req.user.id, 'activation', req.body?.code);
 
   const activatedAt = nowIso();
   db.transaction(() => {
@@ -255,11 +232,8 @@ router.post('/resend', requireAuth, wrap(async (req, res) => {
   const payment = db.prepare(`SELECT * FROM payments WHERE user_id = ? AND purpose = 'activation' AND status = 'paid'
     ORDER BY id DESC LIMIT 1`).get(req.user.id);
   if (!payment) throw new HttpError(400, 'Complete your activation payment first.');
-  const code = issueOtp(req.user.id, 'activation');
-  db.prepare('UPDATE otp_codes SET expires_at = ? WHERE id = (SELECT MAX(id) FROM otp_codes WHERE user_id = ? AND purpose = ?)')
-    .run(addMinutes(config.otpTtlMinutes), req.user.id, 'activation');
-  await sendOtpEmail({ to: req.user.email, name: req.user.first_name, code: code.code, purpose: 'activation' });
-  res.json({ message: `A new code was sent to ${maskEmail(req.user.email)}.`, devCode: otpDevCode(code.code) });
+
+  res.json({ message: 'There is no code to resend. Your account is being activated.' });
 }));
 
 export default router;

@@ -49,10 +49,6 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [challenge, setChallenge] = useState(null);
-  const [otp, setOtp] = useState('');
-  const [resending, setResending] = useState(false);
-  const [resendNote, setResendNote] = useState('');
   const { login } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
@@ -63,7 +59,7 @@ export function LoginPage() {
     if (expired) push('Your session expired because you were away. Please log in again.', 'info');
   }, [expired, push]);
 
-  const submitCredentials = async (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     setError('');
     setLoading(true);
@@ -71,30 +67,6 @@ export function LoginPage() {
       const data = await api('/auth/login', {
         method: 'POST',
         body: { email, password, deviceId: getDeviceId() },
-      });
-      if (data.otpRequired) {
-        setChallenge(data);
-        push(data.message, 'info', 6000);
-      } else {
-        login(data.user);
-        push(data.greeting || `Welcome back, @${data.user.username}.`, 'success', 6000);
-        navigate('/app', { replace: true });
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const submitOtp = async (event) => {
-    event.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      const data = await api('/auth/login/otp', {
-        method: 'POST',
-        body: { challengeId: challenge.challengeId, code: otp.trim() },
       });
       login(data.user);
       push(data.greeting || `Welcome back, @${data.user.username}.`, 'success', 6000);
@@ -106,129 +78,59 @@ export function LoginPage() {
     }
   };
 
-  const resend = async () => {
-    setResending(true);
-    setError('');
-    try {
-      const data = await api('/auth/login/resend', {
-        method: 'POST',
-        body: { challengeId: challenge.challengeId },
-      });
-      setResendNote(data.message);
-      if (data.devCode) setChallenge((c) => ({ ...c, devCode: data.devCode }));
-      push(data.message, 'success');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setResending(false);
-    }
-  };
-
   return (
     <div className="auth-shell">
       <AuthBrandPanel />
       <main className="auth-main" id="main">
         <div className="auth-card">
           <MobileLogo />
-          {!challenge ? (
-            <>
-              <div className="auth-head">
-                <h2>Welcome back</h2>
-                <p>Log in to check your balance and keep earning.</p>
+          <div className="auth-head">
+            <h2>Welcome back</h2>
+            <p>Log in to check your balance and keep earning.</p>
+          </div>
+          {error && <div className="mini-note warn mb-3" role="alert">{error}</div>}
+          <form className="auth-form" onSubmit={submit}>
+            <Field label="Email or username">
+              <input
+                className="input"
+                type="text"
+                autoComplete="username"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </Field>
+            <Field label="Password" htmlFor="login-password">
+              <div className="input-wrap">
+                <input
+                  className="input"
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Your password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
+                <span className="input-affix">
+                  <button type="button" className="btn-icon" style={{ width: 34, height: 34, border: 'none' }} onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                    <Icon name="eye" size={16} />
+                  </button>
+                </span>
               </div>
-              {error && <div className="mini-note warn mb-3" role="alert">{error}</div>}
-              <form className="auth-form" onSubmit={submitCredentials}>
-                <Field label="Email or username">
-                  <input
-                    className="input"
-                    type="text"
-                    autoComplete="username"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    required
-                  />
-                </Field>
-                <Field label="Password" htmlFor="login-password">
-                  <div className="input-wrap">
-                    <input
-                      className="input"
-                      id="login-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      placeholder="Your password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      required
-                    />
-                    <span className="input-affix">
-                      <button type="button" className="btn-icon" style={{ width: 34, height: 34, border: 'none' }} onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
-                        <Icon name="eye" size={16} />
-                      </button>
-                    </span>
-                  </div>
-                </Field>
-                <button className="btn btn-primary btn-lg btn-block" disabled={loading}>
-                  {loading ? <><Spinner small /> Logging in…</> : 'Log in'}
-                </button>
-                <div className="auth-note">
-                  <Icon name="shield" size={15} />
-                  For your safety, a one-time code is emailed when you log in from a new device or location. Sessions end after 20 minutes of inactivity.
-                </div>
-              </form>
-              <p className="auth-foot">
-                New to KaziLink? <Link to="/signup">Create an account</Link>
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="auth-head">
-                <div style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--brand-soft)', color: 'var(--brand)', display: 'grid', placeItems: 'center', marginBottom: 14 }}>
-                  <Icon name="shield" size={23} />
-                </div>
-                <h2>Verify this sign-in</h2>
-                <p>{challenge.message || `We sent a 6-digit code to ${challenge.maskedEmail}.`} It expires in 10 minutes.</p>
-              </div>
-              {error && <div className="mini-note warn mb-3" role="alert">{error}</div>}
-              {resendNote && <div className="mini-note mb-3" role="status">{resendNote}</div>}
-              {challenge.devCode && (
-                <div className="auth-note amber mb-3">
-                  <Icon name="info" size={15} />
-                  Testing mode (email delivery not configured): use code <strong>{challenge.devCode}</strong>
-                </div>
-              )}
-              <form className="auth-form" onSubmit={submitOtp}>
-                <Field label="Verification code" hint={`Sent to ${challenge.maskedEmail}`}>
-                  <input
-                    className="input otp-input"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    placeholder="000000"
-                    value={otp}
-                    onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                    autoFocus
-                  />
-                </Field>
-                <button className="btn btn-primary btn-lg btn-block" disabled={loading || otp.length !== 6}>
-                  {loading ? <><Spinner small /> Verifying…</> : 'Verify & continue'}
-                </button>
-                <button type="button" className="btn btn-ghost btn-block" onClick={resend} disabled={resending}>
-                  {resending ? <><Spinner small label="Sending a new code" /> Sending a new code…</> : 'Resend code'}
-                </button>
-                <div className="sr-only" role="status" aria-live="polite">
-                  {resending ? 'Requesting a new verification code. Please wait.' : ''}
-                </div>
-                <button
-                  type="button"
-                  className="link-btn center"
-                  onClick={() => { setChallenge(null); setOtp(''); setError(''); }}
-                >
-                  Use a different account
-                </button>
-              </form>
-            </>
-          )}
+            </Field>
+            <button className="btn btn-primary btn-lg btn-block" disabled={loading}>
+              {loading ? <><Spinner small /> Logging in…</> : 'Log in'}
+            </button>
+            <div className="auth-note">
+              <Icon name="shield" size={15} />
+              Sessions end after 20 minutes of inactivity.
+            </div>
+          </form>
+          <p className="auth-foot">
+            New to KaziLink? <Link to="/signup">Create an account</Link>
+          </p>
         </div>
       </main>
     </div>
@@ -313,7 +215,7 @@ export function SignupPage() {
               </Field>
             </div>
             <div className="input-group">
-              <Field label="Email address" hint="Used for OTP codes and receipts.">
+              <Field label="Email address" hint="Used for receipts.">
                 <input className="input" type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={update('email')} required />
               </Field>
               <Field label="Username" hint="3–20 letters, numbers or _">
@@ -365,7 +267,7 @@ export function SignupPage() {
             </button>
             <div className="auth-note">
               <Icon name="info" size={15} />
-              Your account starts inactive. Activate it with a one-time M-Pesa payment, then verify with the code we email you.
+              Your account starts inactive. Activate it with a one-time M-Pesa payment to unlock everything.
             </div>
             <p className="tiny muted center">
               By creating an account you agree to the <Link to="/terms">Terms and Conditions</Link> and <Link to="/privacy">Privacy Policy</Link>.

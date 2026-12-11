@@ -35,17 +35,6 @@ export function hexToBytes(bytes) {
   return Buffer.from(String(bytes), 'hex');
 }
 
-export function otpHash(code, userId) {
-  return crypto
-    .createHmac('sha256', config.sessionSecret)
-    .update(`${userId}:${code}`)
-    .digest('hex');
-}
-
-export function sixDigitCode() {
-  return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-}
-
 const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function makePublicId() {
