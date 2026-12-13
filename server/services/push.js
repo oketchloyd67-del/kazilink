@@ -42,7 +42,7 @@ export async function getPublicKey() {
 
 export async function pushToUser(userId, title, body, url = '/app') {
   if (!userId) return;
-  const subscriptions = db.prepare('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?').all(userId);
+  const subscriptions = await db.prepare('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?').all(userId);
   if (!subscriptions.length) return;
   try {
     await configure();
@@ -67,11 +67,11 @@ export async function pushToUser(userId, title, body, url = '/app') {
         payload,
         { TTL: 60 * 60 * 12, urgency: 'high' },
       );
-      db.prepare('UPDATE push_subscriptions SET last_used_at = ? WHERE id = ?').run(nowIso(), row.id);
+      await db.prepare('UPDATE push_subscriptions SET last_used_at = ? WHERE id = ?').run(nowIso(), row.id);
     } catch (error) {
       // 404/410: the browser dropped the subscription. 403: VAPID keys changed.
       if (error?.statusCode === 404 || error?.statusCode === 410 || error?.statusCode === 403) {
-        db.prepare('DELETE FROM push_subscriptions WHERE id = ?').run(row.id);
+        await db.prepare('DELETE FROM push_subscriptions WHERE id = ?').run(row.id);
       } else {
         console.error('[push] delivery failed:', error?.statusCode || '', error?.message || error);
       }

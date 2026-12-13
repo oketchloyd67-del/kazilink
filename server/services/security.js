@@ -116,7 +116,7 @@ export async function setTwoFactorMethod(userId, method) {
   await ensureSecurityRow(userId);
   await db.prepare('UPDATE user_security SET twofa_method = ?, updated_at = ? WHERE user_id = ?')
     .run(method, nowIso(), userId);
-  return getSecurity(userId);
+  return await getSecurity(userId);
 }
 
 export async function startTotpSetup(userId, email) {
@@ -133,7 +133,7 @@ export async function confirmTotpSetup(userId, code) {
   if (!verifyTotp(security.totp_secret, code)) throw new HttpError(400, 'That code is not valid. Check your authenticator app and try again.');
   await db.prepare(`UPDATE user_security SET totp_confirmed_at = ?, twofa_method = 'authenticator', updated_at = ? WHERE user_id = ?`)
     .run(nowIso(), nowIso(), userId);
-  return getSecurity(userId);
+  return await getSecurity(userId);
 }
 
 export async function twoFactorSummary(user) {

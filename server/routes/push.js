@@ -7,7 +7,7 @@ import { getPublicKey } from '../services/push.js';
 const router = express.Router();
 
 router.get('/public-key', requireAuth, wrap(async (_req, res) => {
-  res.json({ publicKey: getPublicKey() });
+  res.json({ publicKey: await getPublicKey() });
 }));
 
 router.post('/subscribe', requireAuth, wrap(async (req, res) => {

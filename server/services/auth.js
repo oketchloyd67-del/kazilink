@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import { db, ensureWallet } from '../db.js';
-import { getWallet, creditWallet, debitWallet, earnedByCategory, withdrawalsByBucket, withdrawalsToday } from '../wallet.js';
 import { config } from '../config.js';
 import { HttpError, addMinutes, clientIp, maskEmail, nowIso, otpHash, randomToken, sha256, sixDigitCode } from '../lib/util.js';
 import { emailConfigured, sendOtpEmail } from './email.js';
 import { pushToUser } from './push.js';
+import { getSecurity, verifyTotp, challengeMethod } from './security.js';
 
 export function coarseLocation(ip) {
   if (!ip) return '';
@@ -170,7 +170,7 @@ export function requireAdmin(req, res, next) {
 
 export async function createUserNotification(userId, title, body, url = '/app') {
   await db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)').run(userId, title, body, nowIso());
-  pushToUser(userId, title, body, url).catch(() => {});
+  await pushToUser(userId, title, body, url).catch(() => {});
 }
 
 export async function bootstrapWallet(userId) {
@@ -198,4 +198,39 @@ export async function verifyOtpCode(userId, purpose, code) {
 }
 
 export async function attachUser(req, res, next) {
+  try {
+    const token = req.cookies?.[config.cookieName];
+    if (!token) return next();
+    
+    const session = await db.prepare('SELECT s.*, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?')
+      .get(sha256(token), nowIso());
+    
+    if (!session) {
+      res.clearCookie(config.cookieName);
+      return next();
+    }
+    
+    req.session = { id: session.id };
+    req.user = {
+      id: session.user_id,
+      public_id: session.public_id,
+      email: session.email,
+      username: session.username,
+      first_name: session.first_name,
+      last_name: session.last_name,
+      phone: session.phone,
+      role: session.role,
+      status: session.status,
+      referred_by: session.referred_by,
+      activation_fee_cents: session.activation_fee_cents,
+      created_at: session.created_at,
+      activated_at: session.activated_at,
+    };
+    
+    await db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(nowIso(), session.id);
+    next();
+  } catch (error) {
+    console.error('[auth] attachUser error:', error.message);
+    next();
+  }
 }

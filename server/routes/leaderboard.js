@@ -19,8 +19,8 @@ function previousMonth(period) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-function standings(period) {
-  return db.prepare(`SELECT w.user_id, SUM(w.amount_cents) AS total_cents, COUNT(*) AS withdrawals,
+async function standings(period) {
+  return await db.prepare(`SELECT w.user_id, SUM(w.amount_cents) AS total_cents, COUNT(*) AS withdrawals,
       u.username, u.first_name, u.last_name, u.public_id
     FROM withdrawals w JOIN users u ON u.id = w.user_id
     WHERE w.status = 'approved' AND to_char(w.created_at::timestamptz AT TIME ZONE 'Africa/Nairobi', 'YYYY-MM') = ?
@@ -47,14 +47,14 @@ function voucherCode() {
 router.get('/', requireAuth, wrap(async (req, res) => {
   const period = monthKey();
   const lastPeriod = previousMonth(period);
-  const rows = standings(period);
-  const lastRows = standings(lastPeriod);
+  const rows = await standings(period);
+  const lastRows = await standings(lastPeriod);
   const meIndex = rows.findIndex((row) => row.user_id === req.user.id);
   const lastWinner = lastRows[0] || null;
   const existingVoucher = lastWinner
-    ? db.prepare('SELECT * FROM vouchers WHERE user_id = ? AND period = ?').get(lastWinner.user_id, lastPeriod)
+    ? await db.prepare('SELECT * FROM vouchers WHERE user_id = ? AND period = ?').get(lastWinner.user_id, lastPeriod)
     : null;
-  const wallet = ensureWallet(req.user.id);
+  const wallet = await ensureWallet(req.user.id);
 
   res.json({
     period,
@@ -87,33 +87,33 @@ router.get('/', requireAuth, wrap(async (req, res) => {
 router.post('/claim', requireActive, wrap(async (req, res) => {
   const period = monthKey();
   const lastPeriod = previousMonth(period);
-  const lastRows = standings(lastPeriod);
+  const lastRows = await standings(lastPeriod);
   const winner = lastRows[0];
   if (!winner || winner.user_id !== req.user.id) {
     throw new HttpError(403, 'Only the top withdrawer of the previous month can claim the voucher.');
   }
-  const existing = db.prepare('SELECT id FROM vouchers WHERE user_id = ? AND period = ?').get(req.user.id, lastPeriod);
+  const existing = await db.prepare('SELECT id FROM vouchers WHERE user_id = ? AND period = ?').get(req.user.id, lastPeriod);
   if (existing) throw new HttpError(409, 'You have already claimed this month’s voucher.');
 
-  const wallet = ensureWallet(req.user.id);
+  const wallet = await ensureWallet(req.user.id);
   if (wallet.balance_cents < config.leaderboard.claimFeeCents) {
     throw new HttpError(400, `You need at least KSh ${(config.leaderboard.claimFeeCents / 100).toLocaleString()} in your wallet to activate the voucher.`);
   }
 
   const code = voucherCode();
   const expiresAt = new Date(Date.now() + 86_400_000 * 90).toISOString();
-  db.transaction(() => {
-    debitWallet(
+  db.transaction(async () => {
+    await debitWallet(
       req.user.id,
       config.leaderboard.claimFeeCents,
       'voucher_activation',
       `Voucher activation fee for ${lastPeriod} leaderboard prize`,
       { period: lastPeriod, voucherCode: code },
     );
-    db.prepare(`INSERT INTO vouchers (user_id, code, amount_cents, fee_cents, period, status, created_at, expires_at)
+    await db.prepare(`INSERT INTO vouchers (user_id, code, amount_cents, fee_cents, period, status, created_at, expires_at)
       VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`)
       .run(req.user.id, code, config.leaderboard.voucherCents, config.leaderboard.claimFeeCents, lastPeriod, nowIso(), expiresAt);
-    createUserNotification(
+    await createUserNotification(
       req.user.id,
       'Leaderboard voucher issued',
       `You topped the ${lastPeriod} withdrawal leaderboard. Your KSh ${(config.leaderboard.voucherCents / 100).toLocaleString()} voucher code is ${code}.`,
@@ -121,7 +121,7 @@ router.post('/claim', requireActive, wrap(async (req, res) => {
     );
   })();
 
-  sendPaymentReceipt({
+  await sendPaymentReceipt({
     to: req.user.email,
     name: req.user.first_name,
     title: 'Leaderboard voucher activated',
@@ -138,7 +138,7 @@ router.post('/claim', requireActive, wrap(async (req, res) => {
       expiresAt,
     },
     message: `Voucher activated. Your code is ${code}.`,
-    balanceCents: ensureWallet(req.user.id).balance_cents,
+    balanceCents: await ensureWallet(req.user.id).balance_cents,
   });
 }));
 

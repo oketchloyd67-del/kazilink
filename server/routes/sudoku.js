@@ -73,7 +73,7 @@ router.post('/pay', requireActive, wrap(async (req, res) => {
   }
   const pin = String(req.body?.pin || '');
   if (!/^\d{4}$/.test(pin)) throw new HttpError(400, 'Enter your 4-digit M-Pesa PIN to pay the entry fee.');
-  const feeCents = getSettingInt('sudoku_fee_cents', SUDOKU_FEE_CENTS);
+  const feeCents = await getSettingInt('sudoku_fee_cents', SUDOKU_FEE_CENTS);
   const phone = req.user.phone;
 
     const payment = await db.prepare(`INSERT INTO payments (user_id, purpose, amount_cents, phone, provider, status, created_at)
@@ -110,7 +110,7 @@ router.post('/pay', requireActive, wrap(async (req, res) => {
     VALUES (?, ?, ?, ?, 'playing', ?, ?, ?, ?, ?)`)
     .run(req.user.id, day, puzzle, solution, feeCents, paymentId, started.toISOString(), expires.toISOString(), started.toISOString());
 
-  sendPaymentReceipt({
+  await sendPaymentReceipt({
     to: req.user.email,
     name: req.user.first_name,
     title: 'Sudoku entry payment received',
@@ -157,12 +157,12 @@ router.post('/:id/submit', requireActive, wrap(async (req, res) => {
   const won = raw === game.solution;
   const payout = won ? game.fee_cents * SUDOKU_WIN_MULTIPLIER : 0;
 
-  await db.transaction(() => {
-    db.prepare(`UPDATE sudoku_games SET status = ?, payout_cents = ?, submitted_at = ? WHERE id = ?`)
+  await db.transaction(async () => {
+    await db.prepare(`UPDATE sudoku_games SET status = ?, payout_cents = ?, submitted_at = ? WHERE id = ?`)
       .run(won ? 'won' : 'lost', payout, nowIso(), game.id);
     if (won) {
-      creditWallet(req.user.id, payout, 'sudoku', 'Sudoku win — 3× entry fee', { gameId: game.id });
-      db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)')
+      await creditWallet(req.user.id, payout, 'sudoku', 'Sudoku win — 3× entry fee', { gameId: game.id });
+      await db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)')
         .run(req.user.id, 'Sudoku win', `You beat the clock and earned KSh ${(payout / 100).toFixed(2)}.`, nowIso());
     }
   })();

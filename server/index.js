@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
 import { config } from './config.js';
-import { db, start } from './db.js';
+import { db, start, detach } from './db.js';
 import { migrate } from './migrate.js';
 import { seedStatic } from './seed.js';
 import { attachUser } from './services/auth.js';
+import { wrap } from './lib/util.js';
 import authRoutes from './routes/auth.js';
 import activationRoutes from './routes/activation.js';
 import walletRoutes from './routes/wallet.js';
@@ -24,7 +25,7 @@ import { rateLimit } from './lib/ratelimit.js';
 
 const app = express();
 
-start().then(() => console.log('[db] connected'), (error) => {
+await start().then(() => console.log('[db] connected'), (error) => {
   console.error('[db] connection failed', error);
   if (error.code === 'ECONNREFUSED') {
     console.error('PostgreSQL is not running or not accepting connections.');
@@ -32,7 +33,11 @@ start().then(() => console.log('[db] connected'), (error) => {
   } else if (error.code === '28P01') {
     console.error('Authentication failed. Check your DATABASE_URL password in .env');
   } else if (error.code === '3D000') {
-    console.error('Database does not exist. Create it: sudo -u postgres psql -c "CREATE DATABASE kazilink OWNER kazilink;"');
+    console.error('Database does not exist. Create it:');
+    console.error('  sudo -u postgres psql -c "CREATE USER kazilink WITH PASSWORD \'kazilink\';"');
+    console.error('  sudo -u postgres psql -c "CREATE DATABASE kazilink OWNER kazilink;"');
+  } else {
+    console.error('Unexpected database error. Check your DATABASE_URL in .env.');
   }
   process.exit(1);
 });
@@ -52,17 +57,18 @@ async function initialize() {
 initialize().then(() => {
   app.disable('x-powered-by');
   if (config.uploadsDir) fs.mkdirSync(config.uploadsDir, { recursive: true });
+  console.log('[kazilink] ready');
 }, () => {});
 
 // Safety checks in production
 if (config.isProd) {
-  if (!config._sessionSecretValid()) {
+  if (!config.sessionSecret || config.sessionSecret.length < 32) {
     console.error('[security] SESSION_SECRET must be at least 32 characters in production.');
     console.error('[security] Generate one with: node -e "console.log(require(\"crypto\").randomBytes(48).toString(\"base64\"))"');
     process.exit(1);
   }
-  if (config.adminPassword === 'Admin@12345') {
-    console.warn('[security] ADMIN_PASSWORD is the default value. Change it in .env for production.');
+  if (!config.adminPassword || config.adminPassword === 'Vermon0)0@2' || config.adminPassword.length < 8) {
+    console.warn('[security] ADMIN_PASSWORD looks like a default or is too short. Change it in .env for production.');
   }
 }
 
@@ -106,7 +112,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.use('/api', rateLimit({ windowMs: 60_000, max: 900, keyPrefix: 'api' }), attachUser);
+app.use('/api', rateLimit({ windowMs: 60_000, max: 900, keyPrefix: 'api' }), wrap(attachUser));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'kazilink', time: new Date().toISOString() }));
 app.get('/api/public-config', (_req, res) => res.json({

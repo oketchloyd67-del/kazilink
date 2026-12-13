@@ -162,11 +162,11 @@ router.get('/dashboard', requireAuth, wrap(async (req, res) => {
 }));
 
 router.get('/wallet', requireAuth, wrap(async (req, res) => {
-  const wallet = ensureWallet(req.user.id);
-  const buckets = bucketSummary(req.user.id);
-  const withdrawals = db.prepare(`SELECT id, bucket, amount_cents, phone, method, crypto_address, crypto_network, status, admin_note, created_at, reviewed_at
+  const wallet = await ensureWallet(req.user.id);
+  const buckets = await bucketSummary(req.user.id);
+  const withdrawals = await db.prepare(`SELECT id, bucket, amount_cents, phone, method, crypto_address, crypto_network, status, admin_note, created_at, reviewed_at
     FROM withdrawals WHERE user_id = ? ORDER BY id DESC LIMIT 25`).all(req.user.id);
-  const transactions = db.prepare(`SELECT id, direction, category, amount_cents, status, description, counterparty_id, created_at
+  const transactions = await db.prepare(`SELECT id, direction, category, amount_cents, status, description, counterparty_id, created_at
     FROM transactions WHERE user_id = ? ORDER BY id DESC LIMIT 50`).all(req.user.id);
   res.json({
     balanceCents: wallet.balance_cents,
@@ -179,13 +179,13 @@ router.get('/wallet', requireAuth, wrap(async (req, res) => {
 
 router.get('/wallet/transactions', requireAuth, wrap(async (req, res) => {
   const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit || '30', 10) || 30));
-  const rows = db.prepare(`SELECT id, direction, category, amount_cents, status, description, created_at
+  const rows = await db.prepare(`SELECT id, direction, category, amount_cents, status, description, created_at
     FROM transactions WHERE user_id = ? ORDER BY id DESC LIMIT ?`).all(req.user.id, limit);
   res.json({ transactions: rows });
 }));
 
 router.post('/wallet/transfer', requireActive, wrap(async (req, res) => {
-  const wallet = ensureWallet(req.user.id);
+  const wallet = await ensureWallet(req.user.id);
   const recipientCode = String(req.body?.recipient || '').trim().toUpperCase().replace(/^@/, '');
   const amountCents = Math.round(Number(req.body?.amountCents ?? Number(req.body?.amount) * 100));
   const note = String(req.body?.note || '').slice(0, 120).trim();
@@ -193,39 +193,39 @@ router.post('/wallet/transfer', requireActive, wrap(async (req, res) => {
   if (!recipientCode) throw new HttpError(400, 'Enter the recipient’s KaziLink user ID.');
   if (!Number.isFinite(amountCents) || amountCents < 100) throw new HttpError(400, 'Minimum transfer is KSh 1.00.');
 
-  const recipient = db.prepare('SELECT * FROM users WHERE upper(public_id) = ?').get(recipientCode);
+  const recipient = await db.prepare('SELECT * FROM users WHERE upper(public_id) = ?').get(recipientCode);
   if (!recipient) throw new HttpError(404, 'No KaziLink member matches that user ID.');
   if (recipient.id === req.user.id) throw new HttpError(400, 'You cannot send money to yourself.');
   if (recipient.role !== 'user') throw new HttpError(400, 'That user ID cannot receive transfers.');
   if (recipient.status === 'suspended') throw new HttpError(400, 'That account cannot receive transfers right now.');
   if (wallet.balance_cents < amountCents) throw new HttpError(400, 'Your available balance is too low for this transfer.');
 
-  db.transaction(() => {
-    db.prepare('UPDATE wallets SET balance_cents = balance_cents - ?, updated_at = ? WHERE user_id = ?')
+  db.transaction(async () => {
+    await db.prepare('UPDATE wallets SET balance_cents = balance_cents - ?, updated_at = ? WHERE user_id = ?')
       .run(amountCents, nowIso(), req.user.id);
-    db.prepare('INSERT INTO transactions (user_id, direction, category, amount_cents, status, description, meta, counterparty_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    await db.prepare('INSERT INTO transactions (user_id, direction, category, amount_cents, status, description, meta, counterparty_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(req.user.id, 'debit', 'p2p_out', amountCents, 'completed', `Sent to @${recipient.username}${note ? ` — ${note}` : ''}`, JSON.stringify({ note }), recipient.id, nowIso());
 
-    ensureWallet(recipient.id);
-    db.prepare('UPDATE wallets SET balance_cents = balance_cents + ?, lifetime_earned_cents = lifetime_earned_cents + ?, updated_at = ? WHERE user_id = ?')
+    await ensureWallet(recipient.id);
+    await db.prepare('UPDATE wallets SET balance_cents = balance_cents + ?, lifetime_earned_cents = lifetime_earned_cents + ?, updated_at = ? WHERE user_id = ?')
       .run(amountCents, amountCents, nowIso(), recipient.id);
-    db.prepare('INSERT INTO transactions (user_id, direction, category, amount_cents, status, description, meta, counterparty_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    await db.prepare('INSERT INTO transactions (user_id, direction, category, amount_cents, status, description, meta, counterparty_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(recipient.id, 'credit', 'p2p_in', amountCents, 'completed', `Received from @${req.user.username}${note ? ` — ${note}` : ''}`, JSON.stringify({ note }), req.user.id, nowIso());
 
-    db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)')
+    await db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)')
       .run(recipient.id, 'Wallet transfer received', `@${req.user.username} sent you KSh ${(amountCents / 100).toLocaleString('en-KE', { minimumFractionDigits: 2 })}.`, nowIso());
   })();
 
   res.json({
     ok: true,
     message: `Sent KSh ${(amountCents / 100).toLocaleString('en-KE', { minimumFractionDigits: 2 })} to ${recipient.first_name} @${recipient.username}.`,
-    balanceCents: getWallet(req.user.id).balance_cents,
+    balanceCents: await getWallet(req.user.id).balance_cents,
   });
 }));
 
 router.get('/withdrawals/options', requireActive, wrap(async (req, res) => {
   res.json({
-    buckets: bucketSummary(req.user.id),
+    buckets: await bucketSummary(req.user.id),
     phone: req.user.phone,
     crypto: { minCents: config.crypto.minCents, networks: config.crypto.networks },
   });
@@ -243,7 +243,7 @@ router.post('/withdraw', requireActive, wrap(async (req, res) => {
   const phone = normalizePhone(req.body?.phone || req.user.phone);
   if (!phone) throw new HttpError(400, 'Enter a valid M-Pesa number for the payout.');
 
-  const bucket = bucketSummary(req.user.id).find((b) => b.key === bucketKey);
+  const bucket = await bucketSummary(req.user.id).find((b) => b.key === bucketKey);
   if (amountCents > bucket.availableCents) {
     throw new HttpError(400, `You can withdraw up to KSh ${(bucket.availableCents / 100).toLocaleString()} from ${rules.label.toLowerCase()} right now.`);
   }
@@ -251,27 +251,27 @@ router.post('/withdraw', requireActive, wrap(async (req, res) => {
     throw new HttpError(400, `You have reached today’s ${rules.label.toLowerCase()} withdrawal limit.`);
   }
 
-  const wallet = ensureWallet(req.user.id);
+  const wallet = await ensureWallet(req.user.id);
   if (wallet.balance_cents < amountCents) throw new HttpError(400, 'Insufficient balance.');
 
-  const id = db.transaction(() => {
-    const created = db.prepare(`INSERT INTO withdrawals (user_id, bucket, amount_cents, phone, status, created_at)
+  const id = db.transaction(async () => {
+    const created = await db.prepare(`INSERT INTO withdrawals (user_id, bucket, amount_cents, phone, status, created_at)
       VALUES (?, ?, ?, ?, 'pending', ?)`).run(req.user.id, bucketKey, amountCents, phone, nowIso());
-    db.prepare('UPDATE wallets SET balance_cents = balance_cents - ?, updated_at = ? WHERE user_id = ?')
+    await db.prepare('UPDATE wallets SET balance_cents = balance_cents - ?, updated_at = ? WHERE user_id = ?')
       .run(amountCents, nowIso(), req.user.id);
-    db.prepare(`INSERT INTO transactions (user_id, direction, category, amount_cents, status, description, meta, created_at)
+    await db.prepare(`INSERT INTO transactions (user_id, direction, category, amount_cents, status, description, meta, created_at)
       VALUES (?, 'debit', 'withdrawal', ?, 'pending', ?, ?, ?)`)
       .run(req.user.id, amountCents, `Withdrawal to ${phone} (${rules.label})`, JSON.stringify({ bucket: bucketKey, withdrawalId: created.lastInsertRowid }), nowIso());
     return Number(created.lastInsertRowid);
   })();
 
-  createUserNotification(
+  await createUserNotification(
     req.user.id,
     'Withdrawal request received',
     `Your request for KSh ${(amountCents / 100).toLocaleString('en-KE', { minimumFractionDigits: 2 })} to ${phone} is pending admin approval.`,
     '/app/wallet',
   );
-  sendWithdrawalEmail({
+  await sendWithdrawalEmail({
     to: req.user.email,
     name: req.user.first_name,
     title: 'Withdrawal request received',
@@ -305,22 +305,22 @@ router.post('/withdraw/crypto', requireActive, wrap(async (req, res) => {
     throw new HttpError(400, 'Paste a valid receiving address for the selected network.');
   }
 
-  const walletBucket = bucketSummary(req.user.id).find((b) => b.key === 'wallet');
+  const walletBucket = await bucketSummary(req.user.id).find((b) => b.key === 'wallet');
   if (amountCents > walletBucket.remainingTodayCents) {
     throw new HttpError(400, 'You have reached today’s wallet withdrawal limit.');
   }
 
-  const wallet = ensureWallet(req.user.id);
+  const wallet = await ensureWallet(req.user.id);
   if (wallet.balance_cents < amountCents) throw new HttpError(400, 'Insufficient balance for this crypto withdrawal.');
 
-  const id = db.transaction(() => {
-    const created = db.prepare(`INSERT INTO withdrawals
+  const id = db.transaction(async () => {
+    const created = await db.prepare(`INSERT INTO withdrawals
       (user_id, bucket, amount_cents, phone, method, crypto_address, crypto_network, status, created_at)
       VALUES (?, 'wallet', ?, ?, 'crypto', ?, ?, 'pending', ?)`)
       .run(req.user.id, amountCents, req.user.phone, address, network, nowIso());
-    db.prepare('UPDATE wallets SET balance_cents = balance_cents - ?, updated_at = ? WHERE user_id = ?')
+    await db.prepare('UPDATE wallets SET balance_cents = balance_cents - ?, updated_at = ? WHERE user_id = ?')
       .run(amountCents, nowIso(), req.user.id);
-    db.prepare(`INSERT INTO transactions (user_id, direction, category, amount_cents, status, description, meta, created_at)
+    await db.prepare(`INSERT INTO transactions (user_id, direction, category, amount_cents, status, description, meta, created_at)
       VALUES (?, 'debit', 'withdrawal', ?, 'pending', ?, ?, ?)`)
       .run(
         req.user.id,
@@ -332,13 +332,13 @@ router.post('/withdraw/crypto', requireActive, wrap(async (req, res) => {
     return Number(created.lastInsertRowid);
   })();
 
-  createUserNotification(
+  await createUserNotification(
     req.user.id,
     'Crypto withdrawal request received',
     `Your request for KSh ${(amountCents / 100).toLocaleString('en-KE', { minimumFractionDigits: 2 })} in ${network} is pending admin approval.`,
     '/app/wallet',
   );
-  sendWithdrawalEmail({
+  await sendWithdrawalEmail({
     to: req.user.email,
     name: req.user.first_name,
     title: 'Crypto withdrawal request received',
@@ -362,13 +362,13 @@ router.post('/withdraw/crypto', requireActive, wrap(async (req, res) => {
 }));
 
 router.get('/affiliate', requireActive, wrap(async (req, res) => {
-  const referrals = db.prepare(`SELECT u.public_id, u.username, u.first_name, u.status, u.created_at,
+  const referrals = await db.prepare(`SELECT u.public_id, u.username, u.first_name, u.status, u.created_at,
       (SELECT COALESCE(SUM(ac.amount_cents),0) FROM affiliate_commissions ac WHERE ac.referred_id = u.id) AS commission_cents
     FROM users u WHERE u.referred_by = ? ORDER BY u.id DESC`).all(req.user.id);
-  const totals = db.prepare(`SELECT COALESCE(SUM(amount_cents),0) AS total, COUNT(*) AS count
+  const totals = await db.prepare(`SELECT COALESCE(SUM(amount_cents),0) AS total, COUNT(*) AS count
     FROM affiliate_commissions WHERE referrer_id = ?`).get(req.user.id);
   const rule = WITHDRAW_BUCKETS.affiliate;
-  const bucket = bucketSummary(req.user.id).find((b) => b.key === 'affiliate');
+  const bucket = await bucketSummary(req.user.id).find((b) => b.key === 'affiliate');
   res.json({
     referralCode: req.user.public_id,
     referralLink: `${config.appOrigin}/signup?ref=${encodeURIComponent(req.user.public_id)}`,
@@ -387,13 +387,13 @@ router.get('/affiliate', requireActive, wrap(async (req, res) => {
 }));
 
 router.get('/notifications', requireAuth, wrap(async (req, res) => {
-  const rows = db.prepare(`SELECT id, title, body, read_at, created_at FROM notifications
+  const rows = await db.prepare(`SELECT id, title, body, read_at, created_at FROM notifications
     WHERE user_id = ? ORDER BY id DESC LIMIT 30`).all(req.user.id);
   res.json({ notifications: rows, unread: rows.filter((n) => !n.read_at).length });
 }));
 
 router.post('/notifications/read', requireAuth, wrap(async (req, res) => {
-  db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(nowIso(), req.user.id);
+  await db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(nowIso(), req.user.id);
   res.json({ ok: true });
 }));
 

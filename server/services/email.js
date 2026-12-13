@@ -79,7 +79,7 @@ export async function sendOtpEmail({ to, name, code, purpose }) {
       <p style="color:#837d97;font-size:13px">The code expires in ${config.otpTtlMinutes} minutes. If you did not request it, ignore this email.</p>
     </div>
   </div>`;
-  return sendMail({ to, subject, html, text });
+  return await sendMail({ to, subject, html, text });
 }
 
 export async function sendPaymentReceipt({ to, name, title, amountCents, reference, detail }) {
@@ -94,7 +94,7 @@ export async function sendPaymentReceipt({ to, name, title, amountCents, referen
     </div>
     ${detail ? `<p style="color:#5c5670;line-height:1.6">${detail}</p>` : ''}
   `);
-  return sendMail({ to, subject: title, html, text });
+  return await sendMail({ to, subject: title, html, text });
 }
 
 export async function sendWithdrawalEmail({ to, name, title, amountCents, phone, status, note }) {
@@ -109,7 +109,7 @@ export async function sendWithdrawalEmail({ to, name, title, amountCents, phone,
     </div>
     ${note ? `<p style="color:#5c5670;line-height:1.6">${note}</p>` : ''}
   `);
-  return sendMail({ to, subject: title, html, text });
+  return await sendMail({ to, subject: title, html, text });
 }
 
 export async function sendSupportEmail({ to, name, message, category }) {
@@ -122,7 +122,7 @@ export async function sendSupportEmail({ to, name, message, category }) {
     </div>
     <p style="color:#5c5670">Reply from the admin console.</p>
   `);
-  return sendMail({ to, subject: `KaziLink support: ${category}`, html, text });
+  return await sendMail({ to, subject: `KaziLink support: ${category}`, html, text });
 }
 
 export async function sendActivationNoticeEmail({ to, name, hours }) {
@@ -132,5 +132,5 @@ export async function sendActivationNoticeEmail({ to, name, hours }) {
     <p style="color:#5c5670;line-height:1.6">Activate within <strong>${hours} hours</strong> to avoid deletion of your account.</p>
     <p style="color:#5c5670;line-height:1.6">Open KaziLink and tap Activation to complete the one-time payment.</p>
   `);
-  return sendMail({ to, subject: 'Activate your KaziLink account within 24 hours', html, text });
+  return await sendMail({ to, subject: 'Activate your KaziLink account within 24 hours', html, text });
 }
