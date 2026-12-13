@@ -55,7 +55,6 @@ export const config = {
   adminEmail: (process.env.ADMIN_EMAIL || 'admin@kazilink.app').toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD || '',  // Must be set in production
 
-  otpTtlMinutes: int(process.env.OTP_TTL_MINUTES, 10),
 
   tuma: {
     baseUrl: (process.env.TUMA_API_BASE || '').replace(/\/+$/, ''),

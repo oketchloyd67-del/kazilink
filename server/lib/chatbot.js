@@ -3,7 +3,7 @@ const ARTICLES = [
     id: 'activation',
     title: 'Account activation',
     keywords: ['activate', 'activation', 'inactive', '100', 'unlock', 'fee', 'account active'],
-    answer: 'Activation is a one-time payment of KSh 100. Open Activation, confirm your M-Pesa number, approve the STK prompt on your phone, then enter the 6-digit code sent to your email. Once activated, videos, creator tasks, WhatsApp status tasks, affiliate marketing, Sudoku and the Academy are unlocked.',
+    answer: 'Activation is a one-time payment of KSh 100. Open Activation, confirm your M-Pesa number, and approve the STK prompt on your phone. Once your payment is approved, your account is active and videos, creator tasks, WhatsApp status tasks, affiliate marketing, Sudoku and the Academy are unlocked.',
     followUps: ['Why is my account inactive?', 'I did not receive the activation code', 'What does activation unlock?'],
   },
   {
@@ -35,17 +35,17 @@ const ARTICLES = [
     followUps: ['How do I claim the voucher?', 'Where do I see my rank?', 'When does the leaderboard reset?'],
   },
   {
-    id: 'twofa',
-    title: 'Two-factor authentication',
-    keywords: ['2fa', 'two factor', 'two-factor', 'authenticator', 'otp', 'verification', 'google authenticator', 'authy'],
-    answer: 'Open Account → Security to choose your two-factor method. Email sends a code when you sign in from a new device or location. Authenticator app requires a 6-digit code from Google Authenticator, Authy or any TOTP app on every sign-in. KaziLink will never ask for your M-Pesa PIN or your KaziLink password by email or chat.',
-    followUps: ['How do I enable an authenticator app?', 'I lost my authenticator code', 'Why did I get a login code?'],
+    id: 'security-methods',
+    title: 'Account security',
+    keywords: ['security', 'account safety', 'sign in', 'new device', 'sessions'],
+    answer: 'KaziLink keeps you signed in on known devices. If you sign in from a new device or location, you may be asked to confirm it is you. Sessions end after 20 minutes of inactivity. You can sign out everywhere from Account → Security.',
+    followUps: ['How do I sign out everywhere?', 'Someone logged into my account'],
   },
   {
     id: 'password',
     title: 'Changing your password',
     keywords: ['password', 'change password', 'forgot', 'reset', 'log in', 'login'],
-    answer: 'Signed-in members can change their password under Account → Security → Change password. Enter your current password, choose a new one, then confirm with the code from your chosen 2FA method. Admins change their password from the Account tab in the admin console. If you are locked out, use the support form and the team will review your request.',
+    answer: 'Signed-in members can change their password under Account → Security → Change password. Enter your current password and choose a new one. Admins change their password from the Account tab in the admin console. If you are locked out, use the support form and the team will review your request.',
     followUps: ['How do I change my password?', 'I forgot my password', 'Why must I confirm with a code?'],
   },
   {
@@ -101,7 +101,7 @@ const ARTICLES = [
     id: 'security',
     title: 'Account safety',
     keywords: ['hack', 'hacked', 'scam', 'safe', 'security', 'stolen', 'fraud', 'suspicious', 'unauthorised', 'unauthorized'],
-    answer: 'KaziLink uses secure sessions, rate limiting, two-factor authentication and admin review for payouts. Never share your password, OTP or M-Pesa PIN with anyone, including someone claiming to be staff. If you notice unfamiliar activity, change your password and sign out everywhere from Account → Security, then send a support request immediately.',
+    answer: 'KaziLink uses secure sessions, rate limiting and admin review for payouts. Never share your password or M-Pesa PIN with anyone, including someone claiming to be staff. If you notice unfamiliar activity, change your password and sign out everywhere from Account → Security, then send a support request immediately.',
     followUps: ['How do I sign out everywhere?', 'Someone logged into my account', 'Does KaziLink ask for my PIN?'],
   },
   {

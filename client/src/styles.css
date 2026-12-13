@@ -356,7 +356,6 @@ img, video { max-width: 100%; }
 .fee-line { display: flex; align-items: center; justify-content: space-between; background: #fff; border-radius: 14px; padding: 14px 16px; margin: 16px 0; border: 1px solid #f5e3c3; }
 .fee-line span { font-size: 0.82rem; color: #7c5717; font-weight: 650; }
 .fee-line strong { font-size: 1.2rem; color: #6c4107; letter-spacing: -.03em; }
-.otp-input { letter-spacing: 14px; text-align: center; font-size: 1.5rem; font-weight: 800; padding-left: 20px; }
 .celebrate { text-align: center; }
 .celebrate .celebrate-icon { width: 82px; height: 82px; border-radius: 50%; margin: 0 auto 16px; background: var(--green-soft); color: var(--green); display: grid; place-items: center; animation: pop .4s cubic-bezier(.2,1.4,.4,1); }
 .celebrate h2 { font-size: 1.5rem; letter-spacing: -.035em; margin-bottom: 7px; }
