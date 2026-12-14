@@ -60,12 +60,19 @@ function NotFound() {
   );
 }
 
+function InstallSlot() {
+  const { pathname } = useLocation();
+  // The admin console is a different app, so it shows its own install prompt.
+  if (pathname.startsWith('/admin')) return null;
+  return <div className="install-slot"><InstallBanner /></div>;
+}
+
 export default function App() {
   return (
     <>
       <a href="#main" className="skip-link">Skip to main content</a>
       <OfflineBanner />
-      <div className="install-slot"><InstallBanner /></div>
+      <InstallSlot />
       <ScrollAndAnnounce />
       <WhatsAppButton />
       <CookieConsent />

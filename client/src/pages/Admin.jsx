@@ -7,6 +7,20 @@ import {
   BootSkeleton, ErrorState, Field, Icon, Modal, Spinner, StatusPill, useToast,
 } from '../components/ui.jsx';
 import ChangePassword from '../components/ChangePassword.jsx';
+import { InstallBanner, ADMIN_INSTALL_DISMISS_KEY } from '../components/InstallBanner.jsx';
+
+function AdminInstallPrompt() {
+  return (
+    <div style={{ width: 'min(420px, 100%)' }}>
+      <InstallBanner
+        title="Install KaziLink Admin"
+        note="Add the staff console to your home screen as its own app"
+        dismissKey={ADMIN_INSTALL_DISMISS_KEY}
+        regionLabel="Install KaziLink Admin"
+      />
+    </div>
+  );
+}
 
 const NAV = [
   { key: 'overview', label: 'Overview', icon: 'home' },
@@ -45,6 +59,7 @@ function AdminLogin() {
 
   return (
     <main id="main" className="admin-login">
+      <AdminInstallPrompt />
       <form className="auth-card" onSubmit={submit} style={{ width: 'min(420px, 100%)' }}>
         <div className="brand-lockup">
           <img src="/img/logo.png" alt="" width="32" height="32" />
@@ -393,6 +408,7 @@ function Console({ admin, onLogout }) {
       </aside>
 
       <main id="main" className="admin-main">
+        <div style={{ maxWidth: 460 }}><AdminInstallPrompt /></div>
         <div className="admin-head">
           <div>
             <h1>{NAV.find((item) => item.key === tab)?.label}</h1>

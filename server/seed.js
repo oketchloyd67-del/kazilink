@@ -128,13 +128,18 @@ const trainingCourses = [
 export async function seedStatic() {
   const existingAdmin = await db.prepare('SELECT id FROM users WHERE role = ? LIMIT 1').get('admin');
   if (!existingAdmin) {
-    const hash = bcrypt.hashSync(config.adminPassword, 12);
-    const info = await db.prepare(`INSERT INTO users
-      (public_id, email, username, password_hash, first_name, last_name, phone, role, status, created_at, activated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'admin', 'active', ?, ?)`)
-      .run(makePublicId(), config.adminEmail, 'kazilink_admin', hash, 'KaziLink', 'Admin', '254700000000', now(), now());
-    await ensureWallet(info.lastInsertRowid);
-    console.log(`[seed] Admin account created: ${config.adminEmail} (password set via ADMIN_PASSWORD in .env)`);
+    if (!config.adminPassword || config.adminPassword.length < 8) {
+      // Never create an admin with an empty or short password.
+      console.warn('[seed] Admin account NOT created. Set ADMIN_PASSWORD (8 or more characters), or run: npm run admin:reset');
+    } else {
+      const hash = bcrypt.hashSync(config.adminPassword, 12);
+      const info = await db.prepare(`INSERT INTO users
+        (public_id, email, username, password_hash, first_name, last_name, phone, role, status, created_at, activated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'admin', 'active', ?, ?)`)
+        .run(makePublicId(), config.adminEmail, 'kazilink_admin', hash, 'KaziLink', 'Admin', '254700000000', now(), now());
+      await ensureWallet(info.lastInsertRowid);
+      console.log(`[seed] Admin account created: ${config.adminEmail} (password set via ADMIN_PASSWORD in .env)`);
+    }
   }
 
   const creatorsCount = await db.prepare('SELECT COUNT(*) AS c FROM creators').get();

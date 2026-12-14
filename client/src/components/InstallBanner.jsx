@@ -5,22 +5,29 @@ import { Icon } from './ui.jsx';
 
 const DISMISS_KEY = 'kazilink:install-dismissed';
 
-function wasDismissed() {
-  try { return localStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; }
+export const ADMIN_INSTALL_DISMISS_KEY = 'kazilink:admin-install-dismissed';
+
+function wasDismissed(key = DISMISS_KEY) {
+  try { return localStorage.getItem(key) === '1'; } catch { return false; }
 }
 
-function rememberDismissed() {
-  try { localStorage.setItem(DISMISS_KEY, '1'); } catch {}
+function rememberDismissed(key = DISMISS_KEY) {
+  try { localStorage.setItem(key, '1'); } catch {}
 }
 
-export function InstallBanner() {
+export function InstallBanner({
+  title = 'Install KaziLink app',
+  note = 'Add to your home screen for quick access and notifications',
+  dismissKey = DISMISS_KEY,
+  regionLabel = 'Install KaziLink',
+} = {}) {
   const { showInstallBanner, isInstalling, install, dismiss } = useInstallPrompt();
   const [visible, setVisible] = useState(false);
   const [iosHint, setIosHint] = useState(false);
   const timer = useRef(null);
 
   useEffect(() => {
-    if (wasDismissed() || isStandalone()) return undefined;
+    if (wasDismissed(dismissKey) || isStandalone()) return undefined;
     if (showInstallBanner) {
       timer.current = setTimeout(() => setVisible(true), 500);
     } else if (isIos()) {
@@ -30,28 +37,28 @@ export function InstallBanner() {
       setVisible(false);
     }
     return () => clearTimeout(timer.current);
-  }, [showInstallBanner]);
+  }, [showInstallBanner, dismissKey]);
 
   if (!visible || isStandalone()) return null;
   if (!showInstallBanner && !isIos()) return null;
 
   const close = () => {
-    rememberDismissed();
+    rememberDismissed(dismissKey);
     setVisible(false);
     dismiss();
   };
 
   return (
-    <div className="install-banner" role="region" aria-label="Install KaziLink">
+    <div className="install-banner" role="region" aria-label={regionLabel}>
       <div className="icon-wrap"><Icon name="download" size={19} /></div>
       <div className="install-text">
-        <strong>Install KaziLink app</strong>
+        <strong>{title}</strong>
         {iosHint ? (
           <span className="tiny muted">
             Tap the Share button, then choose “Add to Home Screen”.
           </span>
         ) : (
-          <span className="tiny muted">Add to your home screen for quick access and notifications</span>
+          <span className="tiny muted">{note}</span>
         )}
       </div>
       <div className="install-actions">

@@ -1,0 +1,21 @@
+{
+  "name": "KaziLink Admin",
+  "short_name": "KL Admin",
+  "description": "KaziLink staff console for users, withdrawals, submissions and support.",
+  "id": "/admin",
+  "lang": "en-KE",
+  "dir": "ltr",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#18122e",
+  "theme_color": "#18122e",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/icons/admin-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/admin-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/admin-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

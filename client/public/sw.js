@@ -1,10 +1,14 @@
-const CACHE = 'kazilink-shell-v5';
+const CACHE = 'kazilink-shell-v6';
 const OFFLINE_URL = '/offline.html';
 const CORE = [
   '/',
   '/app',
+  '/admin',
   OFFLINE_URL,
   '/manifest.webmanifest',
+  '/admin-manifest.webmanifest',
+  '/icons/admin-icon-192.png',
+  '/icons/admin-icon-512.png',
   '/img/logo.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -34,7 +38,10 @@ const timeout = (promise, ms) => new Promise((resolve, reject) => {
   promise.then((value) => { clearTimeout(timer); resolve(value); }, (error) => { clearTimeout(timer); reject(error); });
 });
 
-async function offlineFallback() {
+async function offlineFallback(url) {
+  if (url && url.pathname.startsWith('/admin')) {
+    return (await caches.match('/admin')) || (await caches.match(OFFLINE_URL)) || Response.error();
+  }
   return (await caches.match('/app')) || (await caches.match('/')) || (await caches.match(OFFLINE_URL)) || Response.error();
 }
 
@@ -52,11 +59,15 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put('/app', copy)).catch(() => {});
+            // Keep one shell per app: the customer app and the staff console must not overwrite each other.
+            const shell = url.pathname.startsWith('/admin') ? '/admin' : '/app';
+            if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/app')) {
+              caches.open(CACHE).then((cache) => cache.put(shell, copy)).catch(() => {});
+            }
           }
           return response;
         })
-        .catch(offlineFallback),
+        .catch(() => offlineFallback(url)),
     );
     return;
   }

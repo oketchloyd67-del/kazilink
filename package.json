@@ -10,6 +10,7 @@
     "build": "vite build --config client/vite.config.js",
     "start": "node server/index.js",
     "seed": "node server/seed.js",
+    "admin:reset": "node server/scripts/reset-admin.js",
     "migrate": "node server/migrate.js"
   },
   "engines": {

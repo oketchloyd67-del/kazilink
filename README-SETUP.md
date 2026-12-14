@@ -28,6 +28,8 @@ At minimum, set:
 - `ADMIN_EMAIL` - Admin email address
 - `ADMIN_PASSWORD` - Admin password (at least 8 characters)
 
+Passwords are stored only as bcrypt hashes (cost 12). To set or change the admin password without writing it to a file, run `npm run admin:reset` and type it when asked. The typing is hidden and only the hash is saved.
+
 Generate a secure SESSION_SECRET:
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
