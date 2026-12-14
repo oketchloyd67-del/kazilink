@@ -12,7 +12,7 @@ export async function ensureWallet(userId) {
   // so the previous `if (existing?.user_id) return existing` never reached the INSERT and credits updated 0 rows.
   await db.prepare('INSERT INTO wallets (user_id, balance_cents, lifetime_earned_cents, updated_at) VALUES (?, 0, 0, ?) ON CONFLICT (user_id) DO NOTHING')
     .run(userId, new Date().toISOString());
-  return getWallet(userId);
+  return await getWallet(userId);
 }
 
 export const creditWallet = (async (userId, amountCents, category, description, meta = null, counterpartyId = null, status = 'completed') => {
