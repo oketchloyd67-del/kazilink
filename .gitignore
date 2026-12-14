@@ -46,3 +46,11 @@ coverage/
 # Temporary files
 tmp/
 temp/
+
+# Test and backup env files (contain secrets)
+.env.test
+.env.backup
+*.env.backup
+
+# Debug/administrative scripts (not for production)
+scripts/
