@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context.jsx';
-import { formatKes, initials, timeAgo } from '../lib.js';
+import { fileToAvatarDataUrl, formatKes, timeAgo } from '../lib.js';
 import { useDocumentTitle, useOnline, useResource } from '../hooks.js';
 import { usePrefs } from '../prefs.jsx';
 import { enablePush, notificationState, pushSupported } from '../push.js';
 import ChangePassword from '../components/ChangePassword.jsx';
+import Avatar from '../components/Avatar.jsx';
 import { LegalLinks } from '../components/Global.jsx';
 import {
   CopyButton, Field, Icon, Modal, Skeleton, Spinner, StatusPill, useToast,
@@ -48,6 +49,38 @@ export default function Profile() {
   const [pushState, setPushState] = useState(() => notificationState());
   const [pushBusy, setPushBusy] = useState(false);
   const [subscribedDevices, setSubscribedDevices] = useState(0);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoInput = useRef(null);
+
+  const changePhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      const image = await fileToAvatarDataUrl(file);
+      await api('/auth/avatar', { method: 'POST', body: { image } });
+      await refresh();
+      push('Profile photo updated.', 'success');
+    } catch (error) {
+      push(error.message, 'error', 6000);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    try {
+      await api('/auth/avatar', { method: 'DELETE' });
+      await refresh();
+      push('Profile photo removed. Your initials are shown again.', 'success');
+    } catch (error) {
+      push(error.message, 'error', 6000);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const referralLink = user ? `${window.location.origin}/signup?ref=${encodeURIComponent(user.publicId)}` : '';
 
@@ -106,10 +139,38 @@ export default function Profile() {
         <div className="dash-stack">
           <section className="card" aria-labelledby="profile-title">
             <div className="profile-header">
-              <div className="avatar lg">{initials(user?.firstName, user?.lastName)}</div>
+              <div className="avatar-edit">
+                <Avatar user={user} size="lg" />
+                <button
+                  type="button"
+                  className="avatar-edit-btn"
+                  onClick={() => photoInput.current?.click()}
+                  disabled={photoBusy}
+                  aria-label="Change profile photo"
+                >
+                  <Icon name={photoBusy ? 'refresh' : 'camera'} size={13} />
+                </button>
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={changePhoto}
+                  hidden
+                />
+              </div>
               <div className="grow">
                 <h2 id="profile-title">{user?.fullName}</h2>
                 <p>@{user?.username} · Member since {user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-KE', { month: 'short', year: 'numeric' }) : '—'}</p>
+                <div className="row wrap mt-1" style={{ gap: 6 }}>
+                  <button type="button" className="link-btn" onClick={() => photoInput.current?.click()} disabled={photoBusy}>
+                    {photoBusy ? 'Saving…' : 'Change photo'}
+                  </button>
+                  {user?.avatarUrl && (
+                    <button type="button" className="link-btn" onClick={removePhoto} disabled={photoBusy}>
+                      Remove photo
+                    </button>
+                  )}
+                </div>
               </div>
               {user?.status !== 'active' && <Link to="/app/activate" className="btn btn-activate btn-sm">Activate</Link>}
             </div>

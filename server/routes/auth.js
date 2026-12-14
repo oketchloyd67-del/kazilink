@@ -157,6 +157,23 @@ router.get('/me', wrap(async (req, res) => {
   res.json({ user: publicUser(req.user) });
 }));
 
+router.post('/avatar', requireAuth, wrap(async (req, res) => {
+  const image = String(req.body?.image || '');
+  const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(image);
+  if (!match) throw new HttpError(400, 'Upload a JPG, PNG or WebP photo.');
+  if (match[2].length > 400_000) throw new HttpError(400, 'Photo is too large. Choose a smaller one.');
+
+  await db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(image, req.user.id);
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  res.json({ user: publicUser(user), message: 'Profile photo updated.' });
+}));
+
+router.delete('/avatar', requireAuth, wrap(async (req, res) => {
+  await db.prepare('UPDATE users SET avatar_url = NULL WHERE id = ?').run(req.user.id);
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  res.json({ user: publicUser(user), message: 'Profile photo removed.' });
+}));
+
 router.post('/heartbeat', requireAuth, wrap(async (req, res) => {
   await db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(nowIso(), req.session.id);
   res.json({ ok: true, idleTimeoutMinutes: config.idleTimeoutMinutes });

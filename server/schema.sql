@@ -11,9 +11,12 @@ CREATE TABLE IF NOT EXISTS users (
   status TEXT NOT NULL DEFAULT 'inactive' CHECK (status IN ('inactive','active','suspended')),
   referred_by INTEGER REFERENCES users(id),
   activation_fee_cents INTEGER NOT NULL DEFAULT 0,
+  avatar_url TEXT,
   created_at TEXT NOT NULL,
   activated_at TEXT
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 
 CREATE TABLE IF NOT EXISTS wallets (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

@@ -25,6 +25,7 @@ export function publicUser(user) {
     status: user.status,
     referredBy: user.referred_by,
     activationFeeCents: user.activation_fee_cents,
+    avatarUrl: user.avatar_url || null,
     createdAt: user.created_at,
     activatedAt: user.activated_at,
   };

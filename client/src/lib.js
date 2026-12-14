@@ -23,6 +23,45 @@ export function initials(first, last) {
   return `${first?.[0] || ''}${last?.[0] || ''}`.toUpperCase();
 }
 
+// Resize a chosen photo to a small square data URL so it is quick to upload
+// and small enough to store with the account.
+export function fileToAvatarDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('Choose a JPG, PNG or WebP image.'));
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      reject(new Error('That photo is too large. Choose one under 8MB.'));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      const size = 256;
+      const side = Math.min(image.width, image.height);
+      const sx = (image.width - side) / 2;
+      const sy = (image.height - side) / 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Your browser could not process this photo.'));
+        return;
+      }
+      ctx.drawImage(image, sx, sy, side, side, 0, 0, size, size);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('This photo could not be read. Try another one.'));
+    };
+    image.src = url;
+  });
+}
+
 export function passwordStrength(password = '') {
   const checks = [
     { key: 'length', label: '8+ characters', pass: password.length >= 8 },

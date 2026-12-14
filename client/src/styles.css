@@ -187,6 +187,10 @@ img, video { max-width: 100%; }
 .avatar { width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, #7c5cff, #4b2fd6); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 0.8rem; flex: none; letter-spacing: .02em; }
 .avatar.sm { width: 30px; height: 30px; border-radius: 9px; font-size: 0.66rem; }
 .avatar.lg { width: 68px; height: 68px; border-radius: 20px; font-size: 1.4rem; }
+.avatar.avatar-photo { object-fit: cover; background: var(--brand-soft); }
+.avatar-edit { position: relative; flex: none; }
+.avatar-edit-btn { position: absolute; right: -6px; bottom: -6px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card, #fff); background: var(--brand); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.avatar-edit-btn:disabled { opacity: .6; cursor: wait; }
 .main-area { flex: 1; margin-left: 252px; min-width: 0; display: flex; flex-direction: column; }
 .topbar {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px;
@@ -471,6 +475,8 @@ img, video { max-width: 100%; }
 .quick-action:hover { background: #fbfaff; border-color: #dcd4f7; }
 .quick-action svg { color: var(--brand); }
 .quick-action.locked svg { color: #b7aebf; }
+.install-slot:empty { display: none; }
+.install-slot { max-width: 1180px; margin: 0 auto; padding-top: 10px; }
 .install-banner {
   display: flex; align-items: center; gap: 12px; background: #fff;
   border: 1px solid var(--line); border-radius: 16px; padding: 13px 15px;

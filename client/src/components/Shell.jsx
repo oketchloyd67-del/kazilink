@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context.jsx';
-import { formatKes, initials, timeAgo } from '../lib.js';
+import { formatKes, timeAgo } from '../lib.js';
 import { enablePush, notificationState, pushSupported } from '../push.js';
 import { Icon, Modal, Spinner, useToast } from './ui.jsx';
+import Avatar from './Avatar.jsx';
 import { LegalLinks } from './Global.jsx';
-import { InstallBanner } from './InstallBanner.jsx';
 
 export const FEATURES = [
   { key: 'videos', path: '/app/videos', label: 'Watch & earn', desc: 'Daily video plus creator tasks', icon: 'play', color: '#5b3df5', bg: '#f0edff' },
@@ -158,7 +158,7 @@ export default function Shell() {
         </div>
         <div className="sidebar-foot">
           <div className="sidebar-user">
-            <div className="avatar">{initials(user?.firstName, user?.lastName)}</div>
+            <Avatar user={user} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: '.78rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.fullName}</div>
               <div style={{ fontSize: '.67rem', color: 'var(--muted)' }}>@{user?.username}</div>
@@ -200,12 +200,11 @@ export default function Shell() {
             )}
           </button>
           <button onClick={() => navigate('/app/profile')} aria-label="Account" style={{ border: 'none', background: 'none', padding: 0 }}>
-            <div className="avatar sm">{initials(user?.firstName, user?.lastName)}</div>
+            <Avatar user={user} size="sm" />
           </button>
         </header>
 
         <main className="page" id="main" tabIndex={-1}>
-          <InstallBanner />
           {showPushPrompt && (
             <div className="push-prompt" role="status">
               <div className="push-prompt-icon"><Icon name="bell" size={18} /></div>
@@ -247,7 +246,7 @@ export default function Shell() {
           <aside className="drawer" id="app-drawer" aria-label="Menu">
             <div className="drawer-head">
               <div className="row">
-                <div className="avatar">{initials(user?.firstName, user?.lastName)}</div>
+                <Avatar user={user} />
                 <div>
                   <div style={{ fontSize: '.85rem', fontWeight: 750 }}>{user?.fullName}</div>
                   <div style={{ fontSize: '.7rem', color: 'var(--muted)' }}>{user?.publicId}</div>

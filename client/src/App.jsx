@@ -5,6 +5,7 @@ import Shell from './components/Shell.jsx';
 import { BootSkeleton, OfflineBanner, PageSkeleton } from './components/ui.jsx';
 import { CookieConsent, WhatsAppButton } from './components/Global.jsx';
 import ChatWidget from './components/ChatWidget.jsx';
+import { InstallBanner } from './components/InstallBanner.jsx';
 import { LoginPage, SignupPage } from './pages/auth.jsx';
 
 const Landing = lazy(() => import('./pages/Landing.jsx'));
@@ -64,6 +65,7 @@ export default function App() {
     <>
       <a href="#main" className="skip-link">Skip to main content</a>
       <OfflineBanner />
+      <div className="install-slot"><InstallBanner /></div>
       <ScrollAndAnnounce />
       <WhatsAppButton />
       <CookieConsent />
