@@ -11,3 +11,14 @@ export async function migrate() {
     await db.exec(statement);
   }
 }
+
+// Allow `npm run migrate` and the CI job to run the schema on their own.
+if (import.meta.url === `file://${process.argv[1]}`) {
+  await migrate().then(() => {
+    console.log('[migrate] done');
+    process.exit(0);
+  }).catch((error) => {
+    console.error('[migrate] failed:', error.message);
+    process.exit(1);
+  });
+}

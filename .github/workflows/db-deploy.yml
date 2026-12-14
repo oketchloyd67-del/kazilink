@@ -7,7 +7,9 @@ on:
       - 'server/schema.sql'
       - 'server/seed.js'
       - 'server/migrate.js'
+      - 'server/scripts/reset-admin.js'
       - '.github/workflows/db-deploy.yml'
+  workflow_dispatch:
 
 jobs:
   migrate:
@@ -25,6 +27,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check database connection
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NODE_ENV: production
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::The DATABASE_URL secret is not set. Use the External Database URL from Render."
+            exit 1
+          fi
+          node -e "import('./server/db.js').then(m => m.connect()).then(() => console.log('Database reachable')).catch(e => { console.error('Database unreachable:', e.message); process.exit(1); })"
+
       - name: Run migrations
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -35,6 +48,8 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           NODE_ENV: production
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: node server/seed.js
 
       - name: Verify schema
@@ -42,3 +57,19 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           NODE_ENV: production
         run: node kz_verify_schema.js
+
+      # Manual runs only: set the admin password from the repository secret.
+      # The value is never printed. Remove the secret when you are done.
+      - name: Set admin password
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NODE_ENV: production
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$ADMIN_PASSWORD" ]; then
+            echo "No ADMIN_PASSWORD secret is set, so the admin password was not changed."
+            exit 0
+          fi
+          node server/scripts/reset-admin.js

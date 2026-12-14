@@ -33,14 +33,18 @@ async function main() {
     process.exit(1);
   }
 
-  const password = await ask(`New password for ${email} (typing is hidden): `, true);
+  // In CI the value can come from an environment secret, so it is never typed or printed.
+  let password = process.env.ADMIN_PASSWORD || '';
+  if (!password) {
+    password = await ask(`New password for ${email} (typing is hidden): `, true);
+    const again = await ask('Type it again: ', true);
+    if (password !== again) {
+      console.error('[admin] The two passwords do not match.');
+      process.exit(1);
+    }
+  }
   if (password.length < MIN_LENGTH) {
     console.error(`[admin] The password must have at least ${MIN_LENGTH} characters.`);
-    process.exit(1);
-  }
-  const again = await ask('Type it again: ', true);
-  if (password !== again) {
-    console.error('[admin] The two passwords do not match.');
     process.exit(1);
   }
   rl.close();
