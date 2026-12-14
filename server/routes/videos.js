@@ -114,11 +114,11 @@ router.post('/:id/finish', requireActive, wrap(async (req, res) => {
   }
 
   const payout = video.reward_max_cents;
-  await db.transaction(() => {
-    db.prepare(`UPDATE watch_sessions SET status = 'paid', payout_cents = ?, watched_seconds = ? WHERE id = ?`)
+  await db.transaction(async () => {
+    await db.prepare(`UPDATE watch_sessions SET status = 'paid', payout_cents = ?, watched_seconds = ? WHERE id = ?`)
       .run(payout, video.duration_seconds, session.id);
-    creditWallet(req.user.id, payout, 'video', `Watched "${video.title}" in full`, { videoId });
-    db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)')
+    await creditWallet(req.user.id, payout, 'video', `Watched "${video.title}" in full`, { videoId });
+    await db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)')
       .run(req.user.id, 'Video reward credited', `You earned KSh ${(payout / 100).toFixed(2)} for watching "${video.title}".`, nowIso());
   })();
 

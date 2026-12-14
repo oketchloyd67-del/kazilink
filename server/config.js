@@ -16,21 +16,18 @@ export const config = {
   isDev: process.env.NODE_ENV === 'development',
 
   // Production safety checks
-  _sessionSecretValid: function() {
-    const secret = this.sessionSecret;
-    return secret && secret.length >= 32;
-  },
+
   port: int(process.env.PORT, 4000),
   pgDataDir: process.env.PG_DATA_DIR || '/tmp/pgdata',
-  databaseUrl: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/postgres',
+  databaseUrl: process.env.DATABASE_URL || 'postgresql://kazilink:kazilink@localhost:5432/kazilink',
   dbPoolSize: int(process.env.DB_POOL_SIZE, 10),
   databaseSsl: process.env.DATABASE_SSL === '1',
   dbFile: process.env.DB_FILE || path.join(root, 'data', 'kazilink.db'),
   uploadsDir: process.env.UPLOADS_DIR || path.join(root, 'data', 'uploads'),
   distDir: path.join(root, 'dist'),
   appOrigin: process.env.APP_ORIGIN || 'http://localhost:5173',
-  trustProxy: process.env.TRUST_PROXY === '1',
-  sessionSecret: process.env.SESSION_SECRET || 'dev-only-change-me-please',
+  trustProxy: process.env.TRUST_PROXY === '1' || Boolean(process.env.RENDER),
+  sessionSecret: process.env.SESSION_SECRET || '',  // Must be set in production
   sessionTtlMinutes: int(process.env.SESSION_TTL_MINUTES, 720),
   idleTimeoutMinutes: int(process.env.IDLE_TIMEOUT_MINUTES, 20),
   cookieName: 'kazi_sid',
@@ -56,17 +53,24 @@ export const config = {
   supportEmail: process.env.SUPPORT_INBOX || process.env.TUMA_EMAIL || (process.env.ADMIN_EMAIL || 'admin@kazilink.app'),
 
   adminEmail: (process.env.ADMIN_EMAIL || 'admin@kazilink.app').toLowerCase(),
-  adminPassword: process.env.ADMIN_PASSWORD || 'Vermon0)0@2',
+  adminPassword: process.env.ADMIN_PASSWORD || '',  // Must be set in production
 
-  otpTtlMinutes: int(process.env.OTP_TTL_MINUTES, 10),
 
   tuma: {
-    baseUrl: process.env.TUMA_API_BASE || process.env.TUMA_CALLBACK_URL || '',
+    // Tuma's API root. The public API is always api.tuma.co.ke, so a missing TUMA_API_BASE is fine.
+    baseUrl: (process.env.TUMA_API_BASE || 'https://api.tuma.co.ke').replace(/\/+$/, ''),
     apiKey: process.env.TUMA_API_KEY || '',
-    accountId: process.env.TUMA_ACCOUNT_ID || '',
-    callbackUrl: process.env.TUMA_CALLBACK_URL || '',
     email: process.env.TUMA_EMAIL || '',
-    configured: Boolean(process.env.TUMA_API_KEY && (process.env.TUMA_API_BASE || process.env.TUMA_CALLBACK_URL)),
+    webhookSecret: process.env.TUMA_WEBHOOK_SECRET || '',
+    // Each status call costs a Tuma credit, so polling Tuma is off by default. The callback is the source of truth.
+    statusFallback: process.env.TUMA_STATUS_FALLBACK === '1',
+    callbackUrl: (() => {
+      const explicit = process.env.TUMA_CALLBACK_URL || '';
+      if (/\/api\/payments\/tuma\/(callback|webhook)/.test(explicit)) return explicit;
+      const root = (explicit || process.env.API_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+      return root ? `${root}/api/payments/tuma/callback` : '';
+    })(),
+    configured: Boolean(process.env.TUMA_API_KEY && process.env.TUMA_EMAIL),
   },
 
   email: {

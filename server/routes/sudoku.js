@@ -6,11 +6,12 @@ import {
   SUDOKU_SECONDS,
   SUDOKU_WIN_MULTIPLIER,
   WITHDRAW_BUCKETS,
+  config,
 } from '../config.js';
 import { HttpError, nowIso, todayKey, wrap } from '../lib/util.js';
 import { getSettingInt } from '../lib/settings.js';
 import { requireActive } from '../services/auth.js';
-import { confirmCollection, initiateCollection } from '../services/tuma.js';
+import { checkCollectionStatus, initiateCollection } from '../services/tuma.js';
 import { createSudoku } from '../lib/sudoku.js';
 import { sendPaymentReceipt } from '../services/email.js';
 import { bucketSummary } from './wallet.js';
@@ -29,7 +30,7 @@ async function expireStaleGames(userId) {
 }
 
 router.get('/', requireActive, wrap(async (req, res) => {
-  expireStaleGames(req.user.id);
+  await expireStaleGames(req.user.id);
   const day = todayKey();
   const usedRow = await db.prepare('SELECT COUNT(*) AS c FROM sudoku_games WHERE user_id = ? AND day = ?').get(req.user.id, day);
   const used = Number(usedRow?.c) || 0;
@@ -64,73 +65,97 @@ router.get('/', requireActive, wrap(async (req, res) => {
 }));
 
 router.post('/pay', requireActive, wrap(async (req, res) => {
-  expireStaleGames(req.user.id);
+  await expireStaleGames(req.user.id);
   const day = todayKey();
   const usedRow = await db.prepare('SELECT COUNT(*) AS c FROM sudoku_games WHERE user_id = ? AND day = ?').get(req.user.id, day);
-  const used = Number(usedRow?.c) || 0;
-  if (used >= SUDOKU_GAMES_PER_DAY) {
+  if ((Number(usedRow?.c) || 0) >= SUDOKU_GAMES_PER_DAY) {
     throw new HttpError(429, 'You have used all 3 Sudoku games for today. Come back tomorrow.');
   }
-  const pin = String(req.body?.pin || '');
-  if (!/^\d{4}$/.test(pin)) throw new HttpError(400, 'Enter your 4-digit M-Pesa PIN to pay the entry fee.');
-  const feeCents = getSettingInt('sudoku_fee_cents', SUDOKU_FEE_CENTS);
+  const active = await db.prepare(`SELECT id FROM sudoku_games WHERE user_id = ? AND status = 'playing' LIMIT 1`).get(req.user.id);
+  if (active) throw new HttpError(409, 'Finish your current game first.');
+
+  const feeCents = await getSettingInt('sudoku_fee_cents', SUDOKU_FEE_CENTS);
   const phone = req.user.phone;
 
-    const payment = await db.prepare(`INSERT INTO payments (user_id, purpose, amount_cents, phone, provider, status, created_at)
+  await db.prepare(`UPDATE payments SET status = 'cancelled' WHERE user_id = ? AND purpose = 'sudoku' AND status = 'pending'`).run(req.user.id);
+  const payment = await db.prepare(`INSERT INTO payments (user_id, purpose, amount_cents, phone, provider, status, created_at)
     VALUES (?, 'sudoku', ?, ?, 'tuma', 'pending', ?)`).run(req.user.id, feeCents, phone, nowIso());
   const paymentId = Number(payment.lastInsertRowid);
 
   try {
     const initiated = await initiateCollection({
-      amountCents: feeCents,
-      phone,
-      reference: `sudoku-${req.user.public_id}-${paymentId}`,
-      purpose: 'sudoku',
+      amountCents: feeCents, phone, reference: `sudoku-${req.user.public_id}-${paymentId}`, purpose: 'sudoku',
     });
-
     await db.prepare('UPDATE payments SET provider_ref = ?, meta = ? WHERE id = ?')
       .run(initiated.providerRef, JSON.stringify({ sandbox: initiated.sandbox }), paymentId);
-    const confirmed = await confirmCollection({ providerRef: initiated.providerRef, pin });
-    if (confirmed.status !== 'paid') {
-      await db.prepare(`UPDATE payments SET status = 'failed' WHERE id = ?`).run(paymentId);
-      throw new HttpError(402, 'Payment was not completed. The board was not opened.');
-    }
   } catch (error) {
-    if (error instanceof HttpError) throw error;
-    await db.prepare(`UPDATE payments SET status = 'failed' WHERE id = ?`).run(paymentId);
-    throw new HttpError(502, 'We could not confirm the entry payment. Please try again.');
+    await db.prepare(`UPDATE payments SET status = 'failed', meta = ? WHERE id = ?`).run(JSON.stringify({ error: error.message }), paymentId);
+    throw new HttpError(error.status === 503 ? 503 : 502, error.status === 503 ? error.message : 'We could not reach the payment service. Please try again in a moment.');
   }
 
-  await db.prepare(`UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?`).run(nowIso(), paymentId);
-  const { puzzle, solution } = createSudoku(38);
-  const started = new Date();
-  const expires = new Date(started.getTime() + SUDOKU_SECONDS * 1000);
-  const created = await db.prepare(`INSERT INTO sudoku_games
-    (user_id, day, puzzle, solution, status, fee_cents, payment_id, started_at, expires_at, created_at)
-    VALUES (?, ?, ?, ?, 'playing', ?, ?, ?, ?, ?)`)
-    .run(req.user.id, day, puzzle, solution, feeCents, paymentId, started.toISOString(), expires.toISOString(), started.toISOString());
+  // The player approves the STK push on their phone; the client then polls GET /sudoku/payment/:id.
+  res.status(202).json({ paymentId, amountCents: feeCents, message: 'Approve the M-Pesa request on your phone to open the board.' });
+}));
 
-  sendPaymentReceipt({
-    to: req.user.email,
-    name: req.user.first_name,
-    title: 'Sudoku entry payment received',
-    amountCents: feeCents,
-    reference: `SUD-${paymentId}`,
-    detail: 'Your game board is open. Complete the grid within 60 seconds to win triple your entry.',
-  }).catch(() => {});
+router.get('/payment/:id', requireActive, wrap(async (req, res) => {
+  const payment = await db.prepare(`SELECT * FROM payments WHERE id = ? AND user_id = ? AND purpose = 'sudoku'`)
+    .get(Number(req.params.id), req.user.id);
+  if (!payment) throw new HttpError(404, 'Payment not found.');
 
-  res.status(201).json({
+  if (payment.status === 'pending' && !config.tuma.statusFallback) {
+    // The Tuma callback flips the row to paid. Polling Tuma costs a credit, so do not do it here.
+    return res.json({ status: 'pending', message: 'Waiting for you to approve the M-Pesa request.' });
+  }
+
+  if (payment.status === 'pending') {
+    let verified;
+    try { verified = await checkCollectionStatus(payment.provider_ref); } catch {
+      return res.json({ status: 'pending', message: 'Still waiting for M-Pesa to confirm.' });
+    }
+    if (verified.status === 'paid') {
+      await db.prepare(`UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'`).run(nowIso(), payment.id);
+      payment.status = 'paid';
+    } else if (verified.status === 'failed') {
+      await db.prepare(`UPDATE payments SET status = 'failed' WHERE id = ? AND status = 'pending'`).run(payment.id);
+      return res.json({ status: 'failed', message: 'The payment was not completed. You can try again.' });
+    } else {
+      return res.json({ status: 'pending', message: 'Waiting for you to approve the M-Pesa request.' });
+    }
+  }
+  if (payment.status !== 'paid') return res.json({ status: payment.status, message: 'This payment was not completed.' });
+
+  // Paid: open exactly one board for this payment (row lock makes concurrent polls safe).
+  const day = todayKey();
+  const result = await db.transaction(async () => {
+    await db.prepare('SELECT id FROM payments WHERE id = ? FOR UPDATE').get(payment.id);
+    const existing = await db.prepare('SELECT * FROM sudoku_games WHERE payment_id = ?').get(payment.id);
+    if (existing) return { game: existing, created: false };
+    const { puzzle, solution } = createSudoku(38);
+    const started = new Date();
+    const expires = new Date(started.getTime() + SUDOKU_SECONDS * 1000);
+    const created = await db.prepare(`INSERT INTO sudoku_games
+      (user_id, day, puzzle, solution, status, fee_cents, payment_id, started_at, expires_at, created_at)
+      VALUES (?, ?, ?, ?, 'playing', ?, ?, ?, ?, ?)`)
+      .run(req.user.id, day, puzzle, solution, payment.amount_cents, payment.id, started.toISOString(), expires.toISOString(), started.toISOString());
+    return { game: await db.prepare('SELECT * FROM sudoku_games WHERE id = ?').get(created.lastInsertRowid), created: true };
+  })();
+
+  if (result.created) {
+    sendPaymentReceipt({
+      to: req.user.email, name: req.user.first_name, title: 'Sudoku entry payment received',
+      amountCents: payment.amount_cents, reference: `SUD-${payment.id}`,
+      detail: 'Your game board is open. Complete the grid within 60 seconds to win triple your entry.',
+    }).catch(() => {});
+  }
+  const g = result.game;
+  res.json({
+    status: 'paid',
     game: {
-      id: Number(created.lastInsertRowid),
-      puzzle: puzzleRows({ puzzle }),
-      startedAt: started.toISOString(),
-      expiresAt: expires.toISOString(),
-      serverTime: new Date().toISOString(),
-      seconds: SUDOKU_SECONDS,
+      id: g.id, puzzle: puzzleRows(g), startedAt: g.started_at, expiresAt: g.expires_at,
+      serverTime: new Date().toISOString(), seconds: SUDOKU_SECONDS,
     },
-    feeCents,
-    payoutCents: feeCents * SUDOKU_WIN_MULTIPLIER,
-    gamesLeft: Math.max(0, SUDOKU_GAMES_PER_DAY - used - 1),
+    feeCents: payment.amount_cents,
+    payoutCents: payment.amount_cents * SUDOKU_WIN_MULTIPLIER,
     message: 'Payment confirmed. You have 60 seconds — fill the grid.',
   });
 }));
@@ -157,12 +182,12 @@ router.post('/:id/submit', requireActive, wrap(async (req, res) => {
   const won = raw === game.solution;
   const payout = won ? game.fee_cents * SUDOKU_WIN_MULTIPLIER : 0;
 
-  await db.transaction(() => {
-    db.prepare(`UPDATE sudoku_games SET status = ?, payout_cents = ?, submitted_at = ? WHERE id = ?`)
+  await db.transaction(async () => {
+    await db.prepare(`UPDATE sudoku_games SET status = ?, payout_cents = ?, submitted_at = ? WHERE id = ?`)
       .run(won ? 'won' : 'lost', payout, nowIso(), game.id);
     if (won) {
-      creditWallet(req.user.id, payout, 'sudoku', 'Sudoku win — 3× entry fee', { gameId: game.id });
-      db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)')
+      await creditWallet(req.user.id, payout, 'sudoku', 'Sudoku win — 3× entry fee', { gameId: game.id });
+      await db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)')
         .run(req.user.id, 'Sudoku win', `You beat the clock and earned KSh ${(payout / 100).toFixed(2)}.`, nowIso());
     }
   })();

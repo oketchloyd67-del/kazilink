@@ -134,30 +134,30 @@ export async function seedStatic() {
       VALUES (?, ?, ?, ?, ?, ?, ?, 'admin', 'active', ?, ?)`)
       .run(makePublicId(), config.adminEmail, 'kazilink_admin', hash, 'KaziLink', 'Admin', '254700000000', now(), now());
     await ensureWallet(info.lastInsertRowid);
-    console.log(`[seed] Admin account: ${config.adminEmail} / ${config.adminPassword}`);
+    console.log(`[seed] Admin account created: ${config.adminEmail} (password set via ADMIN_PASSWORD in .env)`);
   }
 
   const creatorsCount = await db.prepare('SELECT COUNT(*) AS c FROM creators').get();
   if (Number(creatorsCount?.c) === 0) {
-    const insertCreator = db.prepare('INSERT INTO creators (name, handle, platform, followers, bio, accent) VALUES (?, ?, ?, ?, ?, ?)');
+    const insertCreator = await db.prepare('INSERT INTO creators (name, handle, platform, followers, bio, accent) VALUES (?, ?, ?, ?, ?, ?)');
     for (const c of creators) await insertCreator.run(c.name, c.handle, c.platform, c.followers, c.bio, c.accent);
   }
 
   const videosCount = await db.prepare('SELECT COUNT(*) AS c FROM videos').get();
   if (Number(videosCount?.c) === 0) {
     const creatorMap = new Map((await db.prepare('SELECT id, handle FROM creators').all()).map((c) => [c.handle, c.id]));
-    const insertVideo = db.prepare(`INSERT INTO videos (creator_id, title, description, video_url, duration_seconds, reward_max_cents)
+    const insertVideo = await db.prepare(`INSERT INTO videos (creator_id, title, description, video_url, duration_seconds, reward_max_cents)
       VALUES (?, ?, ?, ?, ?, 9000)`);
     for (const v of videos) await insertVideo.run(creatorMap.get(v.creator), v.title, v.description, v.url, v.duration);
   }
 
   const productsCount = await db.prepare('SELECT COUNT(*) AS c FROM products').get();
   if (Number(productsCount?.c) === 0) {
-    const insertProduct = db.prepare('INSERT INTO products (name, description, image_url, price_cents) VALUES (?, ?, ?, ?)');
+    const insertProduct = await db.prepare('INSERT INTO products (name, description, image_url, price_cents) VALUES (?, ?, ?, ?)');
     for (const p of products) await insertProduct.run(p.name, p.description, p.image, p.price);
   }
 
-  const insertCourse = db.prepare(`INSERT OR IGNORE INTO training_courses
+  const insertCourse = await db.prepare(`INSERT OR IGNORE INTO training_courses
     (slug, title, summary, description, price_cents, level, schedule_days, schedule_time, duration_weeks, curriculum, accent, sort_order)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const [index, course] of trainingCourses.entries()) {
@@ -174,7 +174,7 @@ export async function seedStatic() {
     sudoku_fee_cents: '3000',
     maintenance_mode: '0',
   };
-  const insertSetting = db.prepare('INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)');
+  const insertSetting = await db.prepare('INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)');
   for (const [key, value] of Object.entries(settingDefaults)) await insertSetting.run(key, value);
   await db.prepare(`UPDATE app_settings SET value = ? WHERE key = 'activation_fee_cents' AND value = '50000'`)
     .run(String(config.activationFeeCents));
@@ -187,14 +187,13 @@ async function notifyActiveUsers(title, body) {
   const users = await db.prepare("SELECT id FROM users WHERE role = 'user' AND status = 'active'").all();
   if (!users.length) return;
   const insert = db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)');
-  await db.transaction(() => {
-    for (const user of users) insert.run(user.id, title, body, now());
+  await db.transaction(async () => {
+    for (const user of users) await insert.run(user.id, title, body, now());
   })();
-  import('./services/push.js')
-    .then(({ pushToUser }) => {
-      for (const user of users) pushToUser(user.id, title, body, '/app').catch(() => {});
-    })
-    .catch(() => {});
+  const { pushToUser } = await import('./services/push.js').catch(() => ({}));
+  if (pushToUser) {
+    for (const user of users) await pushToUser(user.id, title, body, '/app').catch(() => {});
+  }
 }
 
 export async function ensureDailyVideo(day, { notify = true } = {}) {
@@ -226,6 +225,11 @@ export async function ensureDailyProduct(day, { notify = true } = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  seedStatic();
-  console.log('[seed] done');
+  await seedStatic().then(() => {
+    console.log('[seed] done');
+    process.exit(0);
+  }).catch((error) => {
+    console.error('[seed] failed:', error.message);
+    process.exit(1);
+  });
 }

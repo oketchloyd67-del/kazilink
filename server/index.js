@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
 import { config } from './config.js';
-import { db, start } from './db.js';
+import { db, start, detach } from './db.js';
 import { migrate } from './migrate.js';
 import { seedStatic } from './seed.js';
 import { attachUser } from './services/auth.js';
+import { wrap } from './lib/util.js';
 import authRoutes from './routes/auth.js';
 import activationRoutes from './routes/activation.js';
 import walletRoutes from './routes/wallet.js';
@@ -20,11 +21,12 @@ import pushRoutes from './routes/push.js';
 import trainingRoutes from './routes/training.js';
 import leaderboardRoutes from './routes/leaderboard.js';
 import supportRoutes from './routes/support.js';
+import paymentRoutes from './routes/payments.js';
 import { rateLimit } from './lib/ratelimit.js';
 
 const app = express();
 
-start().then(() => console.log('[db] connected'), (error) => {
+await start().then(() => console.log('[db] connected'), (error) => {
   console.error('[db] connection failed', error);
   if (error.code === 'ECONNREFUSED') {
     console.error('PostgreSQL is not running or not accepting connections.');
@@ -32,7 +34,11 @@ start().then(() => console.log('[db] connected'), (error) => {
   } else if (error.code === '28P01') {
     console.error('Authentication failed. Check your DATABASE_URL password in .env');
   } else if (error.code === '3D000') {
-    console.error('Database does not exist. Create it: sudo -u postgres psql -c "CREATE DATABASE kazilink OWNER kazilink;"');
+    console.error('Database does not exist. Create it:');
+    console.error('  sudo -u postgres psql -c "CREATE USER kazilink WITH PASSWORD \'kazilink\';"');
+    console.error('  sudo -u postgres psql -c "CREATE DATABASE kazilink OWNER kazilink;"');
+  } else {
+    console.error('Unexpected database error. Check your DATABASE_URL in .env.');
   }
   process.exit(1);
 });
@@ -49,20 +55,21 @@ async function initialize() {
   }
 }
 
-initialize().then(() => {
-  app.disable('x-powered-by');
-  if (config.uploadsDir) fs.mkdirSync(config.uploadsDir, { recursive: true });
-}, () => {});
+// Wait for migrations + seed BEFORE the server accepts traffic (otherwise the first requests hit missing tables).
+await initialize();
+app.disable('x-powered-by');
+if (config.uploadsDir) fs.mkdirSync(config.uploadsDir, { recursive: true });
+console.log('[kazilink] ready');
 
 // Safety checks in production
 if (config.isProd) {
-  if (!config._sessionSecretValid()) {
+  if (!config.sessionSecret || config.sessionSecret.length < 32) {
     console.error('[security] SESSION_SECRET must be at least 32 characters in production.');
     console.error('[security] Generate one with: node -e "console.log(require(\"crypto\").randomBytes(48).toString(\"base64\"))"');
     process.exit(1);
   }
-  if (config.adminPassword === 'Admin@12345') {
-    console.warn('[security] ADMIN_PASSWORD is the default value. Change it in .env for production.');
+  if (!config.adminPassword || config.adminPassword === 'Vermon0)0@2' || config.adminPassword.length < 8) {
+    console.warn('[security] ADMIN_PASSWORD looks like a default or is too short. Change it in .env for production.');
   }
 }
 
@@ -93,11 +100,9 @@ app.use('/api', (req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     const origin = req.headers.origin;
     if (origin) {
-      const allowed = new Set([config.appOrigin]);
-      if (req.headers.host) {
-        allowed.add(`https://${req.headers.host}`);
-        allowed.add(`http://${req.headers.host}`);
-      }
+      const allowed = new Set((process.env.APP_ORIGIN || config.appOrigin).split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean))
+        .add(`https://${req.headers.host}`)
+        .add(`http://${req.headers.host}`);
       if (!allowed.has(origin)) {
         return res.status(403).json({ error: 'This request was blocked for security reasons.' });
       }
@@ -106,7 +111,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.use('/api', rateLimit({ windowMs: 60_000, max: 900, keyPrefix: 'api' }), attachUser);
+app.use('/api', rateLimit({ windowMs: 60_000, max: 900, keyPrefix: 'api' }), wrap(attachUser));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'kazilink', time: new Date().toISOString() }));
 app.get('/api/public-config', (_req, res) => res.json({
@@ -123,6 +128,7 @@ app.use('/api/training', trainingRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/activation', activationRoutes);
+app.use('/api/payments', paymentRoutes);
 app.use('/api', walletRoutes);
 app.use('/api/videos', videoRoutes);
 app.use('/api/status', statusRoutes);
@@ -138,8 +144,8 @@ if (fs.existsSync(config.distDir)) {
     res.sendFile(path.join(config.distDir, 'index.html'));
   });
 } else {
-  app.use((req, res) => {
-    res.status(503).send('KaziLink client has not been built yet. Run “npm run dev” or “npm run build”.');
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'Not found. This is the KaziLink API; the web app is served from the frontend host.' });
   });
 }
 
@@ -151,12 +157,12 @@ app.use((err, _req, res, _next) => {
   const status = err.status || 500;
   if (status >= 500) console.error('[error]', err);
   res.status(status).json({
-    error: status >= 500 ? 'Something went wrong on our side. Please try again.' : err.message,
+    error: (status >= 500 && status !== 503) ? 'Something went wrong on our side. Please try again.' : err.message,
     ...(err.details ? { details: err.details } : {}),
   });
 });
 
-app.listen(config.port, () => {
+app.listen(config.port, '0.0.0.0', () => {
   console.log(`[kazilink] API listening on http://localhost:${config.port} (${config.isProd ? 'production' : 'development'})`);
   console.log(`[kazilink] Payments: ${config.tuma.configured ? 'Tuma live mode' : 'sandbox simulation'}`);
   console.log(`[kazilink] Email: ${config.email.resendKey ? 'Resend' : config.email.smtpHost ? 'SMTP' : 'console fallback'}`);

@@ -10,11 +10,11 @@ let migratedPromise = null;
 let startedPromise = null;
 
 // Type parsers: PostgreSQL returns COUNT/SUM as strings, convert to numbers
-pg.types.setTypeParser(20, (value) => (value === null ? null : Number(value))); // int8
-pg.types.setTypeParser(21, (value) => (value === null ? null : Number(value))); // int2
-pg.types.setTypeParser(23, (value) => (value === null ? null : Number(value))); // int4
-pg.types.setTypeParser(701, (value) => (value === null ? null : Number(value))); // float8
-pg.types.setTypeParser(1700, (value) => (value === null ? null : Number(value))); // numeric
+const { builtins } = pg.types;
+const asNumber = (value) => (value === null ? null : Number(value));
+for (const oid of [builtins.INT8, builtins.INT2, builtins.INT4, builtins.FLOAT8, builtins.NUMERIC]) {
+  pg.types.setTypeParser(oid, asNumber);
+}
 
 fs.mkdirSync(config.uploadsDir, { recursive: true });
 
@@ -185,7 +185,7 @@ export async function start() {
   if (startedPromise) return startedPromise;
   // Resolve database host to IPv4 before connecting
   await resolveDbHost().catch(() => {});
-  startedPromise = connect().then(() => db.exec('SELECT 1'));
+  startedPromise = await connect().then(() => db.exec('SELECT 1'));
   return startedPromise;
 }
 

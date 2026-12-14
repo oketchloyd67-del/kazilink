@@ -1,9 +1,7 @@
 import crypto from 'node:crypto';
 import { db, ensureWallet } from '../db.js';
-import { getWallet, creditWallet, debitWallet, earnedByCategory, withdrawalsByBucket, withdrawalsToday } from '../wallet.js';
 import { config } from '../config.js';
-import { HttpError, addMinutes, clientIp, maskEmail, nowIso, otpHash, randomToken, sha256, sixDigitCode } from '../lib/util.js';
-import { emailConfigured, sendOtpEmail } from './email.js';
+import { HttpError, addMinutes, clientIp, maskEmail, nowIso, randomToken, sha256 } from '../lib/util.js';
 import { pushToUser } from './push.js';
 
 export function coarseLocation(ip) {
@@ -81,74 +79,6 @@ export async function registerKnownDevice(userId, deviceId, req) {
     .run(userId, deviceId, clientIp(req), req.headers['user-agent'] || '', now, now);
 }
 
-export async function deviceNeedsOtp(user, deviceId, req) {
-  const known = await db.prepare('SELECT * FROM known_devices WHERE user_id = ? AND device_id = ?').get(user.id, deviceId);
-  if (!known) return { required: true, reason: 'new_device' };
-  if (coarseLocation(known.ip) !== coarseLocation(clientIp(req))) return { required: true, reason: 'new_location' };
-  return { required: false };
-}
-
-export async function issueOtp(userId, purpose) {
-  const code = sixDigitCode();
-  const expires = addMinutes(config.otpTtlMinutes);
-  await db.prepare('UPDATE otp_codes SET consumed_at = ? WHERE user_id = ? AND purpose = ? AND consumed_at IS NULL')
-    .run(nowIso(), userId, purpose);
-  await db.prepare('INSERT INTO otp_codes (user_id, purpose, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(userId, purpose, otpHash(code, userId), expires, nowIso());
-  console.log(`[otp] ${purpose} code for user ${userId}: ${code} (delivery: ${emailConfigured ? 'email' : 'console'})`);
-  return { code, expiresAt: expires };
-}
-
-export function otpDevCode(code) {
-  return !config.isProd && !emailConfigured ? code : undefined;
-}
-
-export async function sendLoginOtp({ user, challengeId, code }) {
-  await sendOtpEmail({ to: user.email, name: user.first_name, code, purpose: 'login' });
-  return { challengeId, maskedEmail: maskEmail(user.email) };
-}
-
-export async function createLoginChallenge(user, deviceId, req, reason) {
-  const code = sixDigitCode();
-  const challengeId = randomToken(18);
-  const method = await challengeMethod(user.id);
-  await db.prepare(`INSERT INTO login_challenges (id, user_id, code_hash, device_id, ip, user_agent, method, expires_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(
-      challengeId,
-      user.id,
-      otpHash(code, user.id),
-      deviceId,
-      clientIp(req),
-      req.headers['user-agent'] || '',
-      method,
-      addMinutes(config.otpTtlMinutes),
-      nowIso(),
-    );
-  return { challengeId, code, reason, method };
-}
-
-export async function verifyLoginChallenge(challengeId, code) {
-  const row = await db.prepare('SELECT * FROM login_challenges WHERE id = ?').get(challengeId);
-  if (!row) throw new HttpError(400, 'This sign-in attempt has expired. Please log in again.');
-  if (row.consumed_at) throw new HttpError(400, 'This sign-in attempt was already used. Please log in again.');
-  if (new Date(row.expires_at) < new Date()) throw new HttpError(400, 'This sign-in attempt has expired. Please log in again.');
-  if (row.attempts >= 5) throw new HttpError(429, 'Too many incorrect attempts. Please log in again.');
-
-  const security = await getSecurity(row.user_id);
-  const authenticatorRequired = security.totp_confirmed_at && security.twofa_method === 'authenticator';
-  const valid = authenticatorRequired
-    ? verifyTotp(security.totp_secret, code)
-    : row.code_hash === otpHash(String(code || '').trim(), row.user_id);
-  if (!valid) {
-    await db.prepare('UPDATE login_challenges SET attempts = attempts + 1 WHERE id = ?').run(row.id);
-    throw new HttpError(400, authenticatorRequired ? 'Incorrect authenticator code.' : 'Incorrect verification code.');
-  }
-  await db.prepare('UPDATE login_challenges SET consumed_at = ? WHERE id = ?').run(nowIso(), row.id);
-  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(row.user_id);
-  return { user, deviceId: row.device_id };
-}
-
 export function requireAuth(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'Please log in to continue.' });
   next();
@@ -170,7 +100,7 @@ export function requireAdmin(req, res, next) {
 
 export async function createUserNotification(userId, title, body, url = '/app') {
   await db.prepare('INSERT INTO notifications (user_id, title, body, created_at) VALUES (?, ?, ?, ?)').run(userId, title, body, nowIso());
-  pushToUser(userId, title, body, url).catch(() => {});
+  await pushToUser(userId, title, body, url).catch(() => {});
 }
 
 export async function bootstrapWallet(userId) {
@@ -181,21 +111,41 @@ export async function newSessionToken() {
   return crypto.randomBytes(32).toString('base64url');
 }
 
-
-
-export async function verifyOtpCode(userId, purpose, code) {
-  const row = await db.prepare(`SELECT * FROM otp_codes WHERE user_id = ? AND purpose = ? AND consumed_at IS NULL
-    ORDER BY id DESC LIMIT 1`).get(userId, purpose);
-  if (!row) throw new HttpError(400, 'No verification code is pending. Request a new one.');
-  if (new Date(row.expires_at) < new Date()) throw new HttpError(400, 'That code has expired. Request a new one.');
-  if (row.attempts >= 5) throw new HttpError(429, 'Too many incorrect attempts. Request a new code.');
-  if (row.code_hash !== otpHash(String(code || '').trim(), userId)) {
-    await db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?').run(row.id);
-    throw new HttpError(400, 'Incorrect verification code.');
-  }
-  await db.prepare('UPDATE otp_codes SET consumed_at = ? WHERE id = ?').run(nowIso(), row.id);
-  return true;
-}
-
 export async function attachUser(req, res, next) {
+  try {
+    const token = req.cookies?.[config.cookieName];
+    if (!token) return next();
+
+    // Select the session columns we need under explicit aliases. `SELECT s.*, u.*` makes u.id overwrite s.id,
+    // which made req.session.id the USER id and broke heartbeat, last-seen and "sign out other devices".
+    const row = await db.prepare(`SELECT s.id AS session_id, s.last_seen_at AS session_last_seen, u.*
+      FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?`).get(sha256(token), nowIso());
+
+    if (!row) {
+      clearSessionCookie(res);
+      return next();
+    }
+
+    const now = Date.now();
+    const idleMs = config.idleTimeoutMinutes * 60_000;
+    if (idleMs && now - new Date(row.session_last_seen).getTime() > idleMs) {
+      await db.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ?').run(nowIso(), row.session_id);
+      clearSessionCookie(res);
+      return next();
+    }
+    if (row.status === 'suspended') return next();
+
+    const { session_id, session_last_seen, ...user } = row;
+    req.session = { id: session_id };
+    req.user = user;
+
+    if (now - new Date(session_last_seen).getTime() > 60_000) {
+      await db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(nowIso(), session_id);
+    }
+    next();
+  } catch (error) {
+    console.error('[auth] attachUser error:', error.message);
+    next();
+  }
 }

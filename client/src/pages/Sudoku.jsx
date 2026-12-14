@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { formatKes, timeAgo } from '../lib.js';
 import { useAutoRefreshOnReconnect, useDocumentTitle, useResource } from '../hooks.js';
 import {
-  Confetti, ErrorState, Icon, PageSkeleton, PinModal, Spinner, StaleNotice, StatusPill, useToast,
+  Confetti, ErrorState, Icon, Modal, PageSkeleton, Spinner, StaleNotice, StatusPill, useToast,
 } from '../components/ui.jsx';
 
 function SudokuBoard({ game, onChange, disabled }) {
@@ -125,11 +125,24 @@ export default function Sudoku() {
     return () => window.clearInterval(timer);
   }, [game, push, reload]);
 
-  const startGame = async (pin) => {
+  // The entry fee is paid with an M-Pesa STK push on the player's own phone. The PIN is typed on the
+  // handset, never on this website. We start the payment, then poll until Tuma confirms it.
+  const startGame = async () => {
     setPaying(true);
     setPayError('');
     try {
-      const res = await api('/sudoku/pay', { method: 'POST', body: { pin } });
+      const init = await api('/sudoku/pay', { method: 'POST', body: {} });
+      const deadlineAt = Date.now() + 120_000; // give the player two minutes to approve
+      let res = null;
+      while (Date.now() < deadlineAt) {
+        await new Promise((resolve) => window.setTimeout(resolve, 3000));
+        const poll = await api(`/sudoku/payment/${init.paymentId}`);
+        if (poll.status === 'paid' && poll.game) { res = poll; break; }
+        if (poll.status === 'failed' || poll.status === 'cancelled') {
+          throw new Error(poll.message || 'The payment was not completed. You can try again.');
+        }
+      }
+      if (!res) throw new Error('We did not receive the M-Pesa confirmation in time. If money left your account, reopen this page in a minute.');
       setPayOpen(false);
       push('Payment confirmed. You have 60 seconds!', 'success');
       const offset = new Date(res.game.serverTime).getTime() - Date.now();
@@ -326,17 +339,19 @@ export default function Sudoku() {
         </div>
       </div>
 
-      <PinModal
+      <Modal
         open={payOpen}
-        onClose={() => setPayOpen(false)}
-        onSubmit={startGame}
-        amountCents={data.feeCents}
+        onClose={() => { if (!paying) setPayOpen(false); }}
         title="Pay entry fee"
-        description="An M-Pesa request is sent to your phone. Enter your PIN to open the Sudoku board."
-        submitting={paying}
-        error={payError}
-        confirmLabel={`Pay ${formatKes(data.feeCents)}`}
-      />
+        description={`We will send a ${formatKes(data.feeCents)} M-Pesa request to your registered phone. Enter your PIN on the phone when it pops up.`}
+        footer={(
+          <button type="button" className="btn btn-activate" onClick={startGame} disabled={paying}>
+            {paying ? <><Spinner small label="Waiting for M-Pesa" /> Waiting for you to approve on your phone…</> : `Send M-Pesa request (${formatKes(data.feeCents)})`}
+          </button>
+        )}
+      >
+        {payError && <p className="error-text" role="alert">{payError}</p>}
+      </Modal>
 
       {result && (
         <div className="toast-stack" aria-live="assertive">

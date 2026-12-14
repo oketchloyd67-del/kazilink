@@ -48,7 +48,12 @@ export async function api(path, { method = 'GET', body, form, signal, retries, t
       }
 
       if (!res.ok) {
-        throw new ApiError(data?.error || 'Something went wrong. Please try again.', res.status, data);
+        const serverError = (data && typeof data === 'object' && data.error) ? data.error
+          : (data && typeof data === 'object' && data.message) ? data.message
+          : (data && typeof data === 'object' && data.details?.error) ? data.details.error
+          : (data && typeof data === 'object' && data.error_message) ? data.error_message
+          : 'Something went wrong. Please try again.';
+        throw new ApiError(serverError, res.status, data);
       }
       return data;
     } catch (error) {

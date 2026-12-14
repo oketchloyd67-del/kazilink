@@ -8,7 +8,7 @@ import {
   Confetti, ErrorState, Field, Icon, PageSkeleton, Spinner, useToast,
 } from '../components/ui.jsx';
 
-const PHASE = { FORM: 'form', WAITING: 'waiting', OTP: 'otp', DONE: 'done' };
+const PHASE = { FORM: 'form', WAITING: 'waiting', DONE: 'done' };
 
 export default function Activate() {
   useDocumentTitle('Activate account');
@@ -19,16 +19,9 @@ export default function Activate() {
   const [phase, setPhase] = useState(null);
   const [phone, setPhone] = useState('');
   const [payment, setPayment] = useState(null);
-  const [otpInfo, setOtpInfo] = useState(null);
-  const [code, setCode] = useState('');
   const [formError, setFormError] = useState('');
-  const [otpError, setOtpError] = useState('');
   const [initiating, setInitiating] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [verifying, setVerifying] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [resendNote, setResendNote] = useState('');
-  const [devCode, setDevCode] = useState('');
   const [elapsed, setElapsed] = useState(0);
   const startedAt = useRef(null);
 
@@ -36,14 +29,13 @@ export default function Activate() {
     if (!data || phase) return;
     setPhone(data.phone || '');
     if (data.status === 'active') setPhase(PHASE.DONE);
-    else if (data.awaitingOtp) setPhase(PHASE.OTP);
     else setPhase(PHASE.FORM);
   }, [data, phase]);
 
   const finishActivation = useCallback((user) => {
     if (user) setUser(user);
+    setPayment(null);
     setPhase(PHASE.DONE);
-    setOtpInfo(null);
     push('Your account is active. Every feature is unlocked.', 'success', 7000);
     reload();
   }, [push, reload, setUser]);
@@ -54,14 +46,7 @@ export default function Activate() {
     try {
       const result = await api(`/activation/payment/${payment.id}`);
       if (result.status === 'paid') {
-        if (result.active) {
-          finishActivation(result.user);
-          return;
-        }
-        setOtpInfo(result);
-        setDevCode(result.devCode || '');
-        setPhase(PHASE.OTP);
-        push('Payment received. Check your email for the activation code.', 'success', 6000);
+        if (result.active && result.user) finishActivation(result.user);
       } else if (result.status === 'failed' || result.status === 'cancelled') {
         setFormError(result.message || 'The payment was not completed. You can try again.');
         setPhase(PHASE.FORM);
@@ -107,36 +92,6 @@ export default function Activate() {
     }
   };
 
-  const verify = async (event) => {
-    event.preventDefault();
-    setOtpError('');
-    setVerifying(true);
-    try {
-      const result = await api('/activation/verify', { method: 'POST', body: { code: code.trim() } });
-      finishActivation(result.user);
-    } catch (err) {
-      setOtpError(err.message);
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  const resend = async () => {
-    setResending(true);
-    setOtpError('');
-    setResendNote('');
-    try {
-      const result = await api('/activation/resend', { method: 'POST' });
-      setResendNote(result.message);
-      if (result.devCode) setDevCode(result.devCode);
-      push(result.message, 'success');
-    } catch (err) {
-      setOtpError(err.message);
-    } finally {
-      setResending(false);
-    }
-  };
-
   if (loading && !data) return <PageSkeleton label="Checking your activation" cards={1} />;
   if (error && !data) return <ErrorState error={error} onRetry={reload} title="Activation did not load" />;
   if (!data) return null;
@@ -171,7 +126,7 @@ export default function Activate() {
 
       <div className="activation-hero">
         <h2>Unlock all four earning features</h2>
-        <p>Pay once with M-Pesa, verify with the code we email you, and start earning today.</p>
+        <p>Pay once with M-Pesa and your account unlocks automatically. No codes, no waiting.</p>
         <div className="fee-line">
           <span>One-time activation fee</span>
           <strong>{formatKes(data.feeCents)}</strong>
@@ -204,8 +159,8 @@ export default function Activate() {
               />
             </Field>
             <div className="mini-note">
-              <strong>What happens next:</strong> you will get a prompt on your phone, enter your M-Pesa PIN there,
-              then use the code sent to {data.maskedEmail} to finish activation.
+              <strong>What happens next:</strong> you will get a prompt on your phone. Enter your M-Pesa PIN there and
+              this page unlocks your account as soon as the payment is confirmed.
             </div>
             <button type="submit" className="btn btn-activate btn-lg btn-block" disabled={initiating}>
               {initiating
@@ -245,59 +200,6 @@ export default function Activate() {
               </button>
             </div>
             {formError && <div className="mini-note warn mt-3" role="alert">{formError}</div>}
-          </div>
-        </section>
-      )}
-
-      {phase === PHASE.OTP && (
-        <section className="card" aria-labelledby="otp-title">
-          <div className="card-head">
-            <div>
-              <h3 id="otp-title">Verify your email</h3>
-              <p>
-                Enter the 6-digit code sent to {otpInfo?.maskedEmail || data.maskedEmail}. It expires in 10 minutes.
-              </p>
-            </div>
-            <span className="id-chip"><Icon name="mail" size={11} /> Email</span>
-          </div>
-
-          {otpError && <div className="mini-note warn mb-2" role="alert">{otpError}</div>}
-          {resendNote && <div className="mini-note mb-2" role="status">{resendNote}</div>}
-          {(devCode || otpInfo?.devCode) && (
-            <div className="auth-note amber mb-2">
-              <Icon name="info" size={15} />
-              Testing mode (email delivery not configured): use code <strong>{devCode || otpInfo.devCode}</strong>
-            </div>
-          )}
-
-          <form className="stack" onSubmit={verify}>
-            <Field label="Activation code" hint="6 digits, sent to your email address.">
-              <input
-                className="input otp-input"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="000000"
-                value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                autoFocus
-                required
-              />
-            </Field>
-            <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={verifying || code.length !== 6}>
-              {verifying ? <><Spinner small label="Verifying your code" /> Verifying…</> : 'Verify & activate account'}
-            </button>
-            <button type="button" className="btn btn-ghost btn-block" onClick={resend} disabled={resending}>
-              {resending ? <><Spinner small label="Resending code" /> Sending a new code…</> : 'Resend code'}
-            </button>
-            <div className="sr-only" role="status" aria-live="polite">
-              {verifying ? 'Verifying your activation code.' : ''}
-            </div>
-          </form>
-
-          <div className="mini-note mt-3">
-            Did not get the email? Check spam, or{' '}
-            <button type="button" className="link-btn" onClick={resend} disabled={resending}>send it again</button>.
           </div>
         </section>
       )}
