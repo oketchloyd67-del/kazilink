@@ -11,6 +11,7 @@
     "start": "node server/index.js",
     "seed": "node server/seed.js",
     "admin:reset": "node server/scripts/reset-admin.js",
+    "admin:check": "node server/scripts/check-admin.js",
     "migrate": "node server/migrate.js"
   },
   "engines": {

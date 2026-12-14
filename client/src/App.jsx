@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context.jsx';
 import Shell from './components/Shell.jsx';
 import { BootSkeleton, OfflineBanner, PageSkeleton } from './components/ui.jsx';
-import { CookieConsent, WhatsAppButton } from './components/Global.jsx';
+import { CookieConsent } from './components/Global.jsx';
 import ChatWidget from './components/ChatWidget.jsx';
 import { InstallBanner } from './components/InstallBanner.jsx';
 import { LoginPage, SignupPage } from './pages/auth.jsx';
@@ -74,7 +74,6 @@ export default function App() {
       <OfflineBanner />
       <InstallSlot />
       <ScrollAndAnnounce />
-      <WhatsAppButton />
       <CookieConsent />
       <Suspense fallback={<div style={{ padding: 24 }}><PageSkeleton label="Loading" /></div>}>
         <Routes>
