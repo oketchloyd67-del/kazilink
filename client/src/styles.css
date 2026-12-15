@@ -658,9 +658,10 @@ html[data-motion="reduced"] .skeleton::after { animation: none; }
   .admin-side .brand-lockup { padding: 0; }
   .admin-tag { display: none; }
   .admin-shell { position: relative; }
-  .admin-mobile-menu { position: absolute; top: 10px; right: 12px; left: auto; z-index: 60; display: none !important; }
+  .admin-mobile-menu { position: absolute; top: 10px; right: 12px; left: auto; z-index: 60; }
      .admin-mobile-menu .btn { width: 44px; height: 44px; padding: 0; border-radius: 12px; }
-   .admin-nav-menu.drawer { display: none !important; }
+   @media (max-width: 880px) { .admin-mobile-menu { display: inline-flex !important; } }
+   .admin-nav-menu.drawer { display: none; }
   .admin-nav { flex-direction: row; gap: 3px; }
   .admin-nav button { white-space: nowrap; padding: 7px 9px; font-size: .75rem; }
   .admin-main { padding: 16px; }
