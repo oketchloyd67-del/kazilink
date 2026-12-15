@@ -666,7 +666,9 @@ html[data-motion="reduced"] .skeleton::after { animation: none; }
    .admin-nav-menu.drawer { display: none; }
   .admin-side :last-child { display: block; }
   .admin-side:not(:has(.admin-mobile-menu:hover)) .admin-nav { display: flex; }
-  .admin-side:has(.admin-mobile-menu:hover) .admin-nav { display: none; }
+  .admin-side:has(.admin-mobile-menu.open) .admin-nav { display: none !important; }
+  .admin-side:not(:has(.admin-mobile-menu.open)) .admin-nav { display: flex !important; }
+  .admin-mobile-menu.open { display: inline-flex !important; }
   .admin-nav { flex-direction: row; gap: 3px; }
   .admin-nav button { white-space: nowrap; padding: 7px 9px; font-size: .75rem; }
   .admin-main { padding: 16px; }

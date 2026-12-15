@@ -389,10 +389,10 @@ function Console({ admin, onLogout }) {
           className="admin-mobile-menu btn btn-ghost btn-sm"
           aria-label="Open admin menu"
           aria-expanded={menuOpen}
-          aria-controls="admin-menu-drawer"
-          onClick={() => setMenuOpen(true)}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((v) => !v)}
         >
-          <Icon name="menu" size={18} />
+          <Icon name={menuOpen ? 'close' : 'menu'} size={18} />
         </button>
       <aside className="admin-side">
         <div className="brand-lockup" style={{ color: '#fff' }}>
