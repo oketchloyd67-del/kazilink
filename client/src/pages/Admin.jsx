@@ -415,7 +415,7 @@ function Console({ admin, onLogout }) {
           ))}
         </nav>
         <div style={{ marginTop: 'auto' }}>
-          <button type="button" className="admin-nav" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.6)', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: '.78rem' }} onClick={onLogout}>
+          <button type="button" className="admin-logout" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.6)', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: '.78rem' }} onClick={onLogout}>
             <Icon name="logout" size={14} /> Log out
           </button>
         </div>
