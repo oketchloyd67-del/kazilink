@@ -1066,3 +1066,51 @@ html[data-theme="dark"] .legal-note { background: var(--brand-soft); border-colo
 }
 .sidebar { overflow-y: auto; }
 @media (max-width: 880px) { .sidebar { overflow-y: visible; } }
+
+/* Prevent pages from growing wider than the phone screen. Only vertical scrolling is needed. */
+html, body { max-width: 100%; }
+.main-area, .page, .page-body, .page > * { min-width: 0; max-width: 100%; }
+.card, .dash-stack, .dash-grid > *, .video-layout > *, .sudoku-wrap > * { min-width: 0; }
+.copy-field { min-width: 0; max-width: 100%; }
+.copy-field code { min-width: 0; }
+.balance-meta { flex-wrap: wrap; }
+.settings-row { flex-wrap: wrap; }
+.kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dash-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.video-layout { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+.sudoku-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
+.training-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.training-room-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+@media (max-width: 1000px) {
+  .dash-grid, .video-layout, .sudoku-wrap, .training-grid, .training-room-grid, .legal-grid { grid-template-columns: minmax(0, 1fr); }
+  .balance-meta { gap: 14px; }
+}
+@media (max-width: 560px) {
+  .bucket-row { flex-wrap: wrap; }
+  .bucket-main { flex: 1 1 140px; }
+  .tx-row { flex-wrap: wrap; }
+  .tx-main { flex: 1 1 130px; }
+  .tabs { flex-wrap: wrap; max-width: 100%; }
+  .page-head > * { max-width: 100%; }
+}
+
+/* Keep the user app menu button and logo at the top on every page. */
+.main-area { min-height: 100dvh; }
+.topbar { position: sticky; top: 0; z-index: 45; flex: none; }
+.page { flex: 1; display: flex; flex-direction: column; }
+.page > .page-body, .page > .empty { flex: 1; }
+
+/* Admin: the sticky mobile header must not stretch to the full page height. */
+@media (max-width: 880px) {
+  .admin-side { align-self: start; width: 100%; }
+}
+
+/* Footer legal links: bottom of the page on large screens, inside the menu on phones. */
+.drawer-legal { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 880px) {
+  .app-foot { display: none; }
+  .drawer-legal { display: flex; }
+}
+@media (min-width: 881px) {
+  .drawer-legal { display: none; }
+}

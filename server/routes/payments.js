@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { nowIso, safeEqual, wrap } from '../lib/util.js';
 import { callbackOutcome, checkCollectionStatus } from '../services/tuma.js';
 import { activateAccount } from './activation.js';
+import { activateEnrollment } from './training.js';
 
 const router = express.Router();
 
@@ -63,6 +64,23 @@ async function handleTumaCallback(req, res) {
           if (pay?.purpose === 'activation') {
             const owner = await db.prepare('SELECT * FROM users WHERE id = ?').get(pay.user_id);
             await activateAccount(owner).catch((e) => console.error('[tuma] activation after callback failed:', e.message));
+          } else if (pay?.purpose === 'video') {
+            try {
+              await db.prepare('UPDATE users SET video_activated_at = COALESCE(video_activated_at, ?) WHERE id = ?')
+                .run(nowIso(), pay.user_id);
+            } catch (e) {
+              console.error('[tuma] video activation after callback failed:', e.message);
+            }
+          }
+        } else if (table === 'course_payments') {
+          // Finish the enrollment here too, so it completes even if the member closed the page.
+          try {
+            const pay = await db.prepare('SELECT * FROM course_payments WHERE id = ?').get(row.id);
+            const course = pay ? await db.prepare('SELECT * FROM training_courses WHERE id = ?').get(pay.course_id) : null;
+            const existing = pay ? await db.prepare('SELECT id FROM training_enrollments WHERE user_id = ? AND payment_id = ?').get(pay.user_id, pay.id) : null;
+            if (pay && course && !existing) await activateEnrollment(pay.user_id, course, pay);
+          } catch (e) {
+            console.error('[tuma] training enrollment after callback failed:', e.message);
           }
         }
         return res.json({ success: true, message: 'Callback received', status: 'paid' });

@@ -60,7 +60,7 @@ export default function Dashboard() {
           <div className="icon-badge"><Icon name="lock" size={18} /></div>
           <div className="grow">
             <h3>Your account is inactive</h3>
-            <p>Activate once with M-Pesa to unlock videos, tasks, affiliate marketing and Sudoku.</p>
+            <p>Watch one video per day for 3 days free. Then activate the video tab for KSh 45, or activate your account for KSh 100 to unlock everything.</p>
           </div>
           <Link to="/app/activate" className="btn btn-activate btn-sm">Activate now</Link>
         </div>
@@ -191,9 +191,10 @@ export default function Dashboard() {
             </div>
             <div className="feature-grid">
               {FEATURES.map((feature) => {
+                const unlocked = active || (feature.key === 'videos' && user?.videoAccess?.eligible);
                 const inner = (
                   <>
-                    {!active && <span className="lock-tag"><Icon name="lock" size={10} /> Locked</span>}
+                    {!unlocked && <span className="lock-tag"><Icon name="lock" size={10} /> Locked</span>}
                     <span className="feat-icon" style={{ background: feature.bg, color: feature.color }}>
                       <Icon name={feature.icon} size={18} />
                     </span>
@@ -203,7 +204,7 @@ export default function Dashboard() {
                     </div>
                   </>
                 );
-                return active ? (
+                return unlocked ? (
                   <Link key={feature.key} to={feature.path} className="feature-tile">{inner}</Link>
                 ) : (
                   <button

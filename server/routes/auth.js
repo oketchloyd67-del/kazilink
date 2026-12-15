@@ -110,21 +110,22 @@ router.post('/signup', authLimiter, wrap(async (req, res) => {
     'Your KaziLink account has been created. Activate it to unlock videos, affiliate marketing, status tasks, Sudoku and the training academy.',
   );
 
-  const dev = String(deviceId || '').slice(0, 100) || 'unknown';
-  await registerKnownDevice(userId, dev, req);
-  setSessionCookie(res, await createSession(userId, req, dev));
+  // Do not auto-login after signup. The user must enter credentials on the login page.
+  const existingToken = req.cookies?.[config.cookieName];
+  if (existingToken) await revokeSession(existingToken).catch(() => {});
+  clearSessionCookie(res);
 
   const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
   res.status(201).json({
-    ...loginPayload(user),
-    message: 'Account created. Activate your account to start earning.',
+    user: publicUser(user),
+    message: 'Account created. Log in with your email and password to continue.',
   });
 }));
 
 router.post('/login', authLimiter, wrap(async (req, res) => {
   const { email, password, deviceId } = req.body || {};
   const identifier = String(email || '').trim().toLowerCase();
-  const user = await db.prepare('SELECT * FROM users WHERE lower(email) = ? OR lower(username) = ?')
+  const user = await db.prepare("SELECT * FROM users WHERE (lower(email) = ? OR lower(username) = ?) AND role = 'user'")
     .get(identifier, identifier);
 
   const valid = bcrypt.compareSync(String(password || ''), user?.password_hash || DUMMY_HASH);
@@ -184,7 +185,7 @@ router.post('/admin/login', authLimiter, wrap(async (req, res) => {
   const user = await db.prepare('SELECT * FROM users WHERE lower(email) = ? AND role = ?')
     .get(String(email || '').trim().toLowerCase(), 'admin');
   if (!user || !bcrypt.compareSync(String(password || ''), user.password_hash)) {
-    throw new HttpError(401, 'Invalid credentials.');
+    throw new HttpError(401, 'Invalid admin credentials. Only admin accounts can sign in here.');
   }
   const dev = String(deviceId || 'admin-console').slice(0, 100);
   setSessionCookie(res, await createSession(user.id, req, dev));

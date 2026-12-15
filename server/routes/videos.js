@@ -1,8 +1,10 @@
 import express from 'express';
 import { db, creditWallet } from '../db.js';
 import { VIDEO_MAX_REWARD_CENTS, VIDEO_TASK_REWARDS, config } from '../config.js';
-import { HttpError, nowIso, todayKey, wrap } from '../lib/util.js';
-import { requireActive } from '../services/auth.js';
+import { HttpError, maskPhone, normalizePhone, nowIso, todayKey, wrap } from '../lib/util.js';
+import { getSettingInt } from '../lib/settings.js';
+import { requireActive, requireAuth, requireVideoAccess, videoAccessInfo, videoTrialInfo, publicUser, createUserNotification } from '../services/auth.js';
+import { checkCollectionStatus, initiateCollection } from '../services/tuma.js';
 import { ensureDailyVideo } from '../seed.js';
 import { uploadEvidence } from '../lib/upload.js';
 
@@ -54,17 +56,106 @@ async function videoPayload(userId, video) {
   };
 }
 
-router.get('/today', requireActive, wrap(async (req, res) => {
+router.get('/activation', requireAuth, wrap(async (req, res) => {
+  const feeCents = await getSettingInt('video_activation_fee_cents', config.videoActivationFeeCents);
+  const latest = await db.prepare(`SELECT * FROM payments WHERE user_id = ? AND purpose = 'video' ORDER BY id DESC LIMIT 1`)
+    .get(req.user.id);
+  let user = req.user;
+  if (!user.video_activated_at && latest?.status === 'paid') {
+    await db.prepare('UPDATE users SET video_activated_at = ? WHERE id = ? AND video_activated_at IS NULL')
+      .run(latest.paid_at || nowIso(), user.id);
+    user = await db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+  }
+  res.json({
+    feeCents,
+    phone: user.phone,
+    access: videoAccessInfo(user),
+    latestPayment: latest ? { id: latest.id, amountCents: latest.amount_cents, status: latest.status } : null,
+  });
+}));
+
+router.post('/activation/initiate', requireAuth, wrap(async (req, res) => {
+  if (req.user.status === 'active' || req.user.video_activated_at) {
+    throw new HttpError(409, 'The video tab is already active on your account.');
+  }
+  const phone = normalizePhone(req.body?.phone || req.user.phone);
+  if (!phone) throw new HttpError(400, 'Enter a valid M-Pesa phone number.');
+  const feeCents = await getSettingInt('video_activation_fee_cents', config.videoActivationFeeCents);
+  await db.prepare(`UPDATE payments SET status = 'cancelled' WHERE user_id = ? AND purpose = 'video' AND status = 'pending'`)
+    .run(req.user.id);
+  const created = await db.prepare(`INSERT INTO payments (user_id, purpose, amount_cents, phone, provider, status, created_at)
+    VALUES (?, 'video', ?, ?, 'tuma', 'pending', ?)`)
+    .run(req.user.id, feeCents, phone, nowIso());
+  const paymentId = Number(created.lastInsertRowid);
+  try {
+    const collection = await initiateCollection({
+      amountCents: feeCents,
+      phone,
+      reference: `video-${req.user.public_id}-${paymentId}`,
+      purpose: 'video',
+    });
+    await db.prepare('UPDATE payments SET provider_ref = ?, status = ?, meta = ? WHERE id = ?')
+      .run(collection.providerRef, 'pending', JSON.stringify({ sandbox: collection.sandbox }), paymentId);
+  } catch (error) {
+    await db.prepare(`UPDATE payments SET status = 'failed', meta = ? WHERE id = ?`)
+      .run(JSON.stringify({ error: error.message }), paymentId);
+    throw new HttpError(error.status === 503 ? 503 : 502, error.status === 503 ? error.message : 'We could not reach the payment service. Please try again in a moment.');
+  }
+  res.status(201).json({
+    paymentId,
+    amountCents: feeCents,
+    phone,
+    maskedPhone: maskPhone(phone),
+    message: 'Approve the M-Pesa request on your phone. Your video tab activates automatically once it is confirmed.',
+  });
+}));
+
+router.get('/activation/payment/:id', requireAuth, wrap(async (req, res) => {
+  const payment = await db.prepare(`SELECT * FROM payments WHERE id = ? AND user_id = ? AND purpose = 'video'`)
+    .get(Number(req.params.id), req.user.id);
+  if (!payment) throw new HttpError(404, 'Payment not found.');
+  if (payment.status === 'pending' && config.tuma.statusFallback) {
+    let status;
+    try { status = await checkCollectionStatus(payment.provider_ref); } catch {
+      return res.json({ status: 'pending', message: 'Still waiting for you to approve the M-Pesa request.' });
+    }
+    if (status.status === 'paid') {
+      await db.prepare(`UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'`).run(nowIso(), payment.id);
+      payment.status = 'paid';
+    } else if (status.status === 'failed') {
+      await db.prepare(`UPDATE payments SET status = 'failed' WHERE id = ? AND status = 'pending'`).run(payment.id);
+      return res.json({ status: 'failed', message: 'The payment was not completed. You can try again.' });
+    } else {
+      return res.json({ status: 'pending', message: 'Still waiting for you to approve the M-Pesa request.' });
+    }
+  }
+  if (payment.status === 'pending') {
+    return res.json({ status: 'pending', message: 'Waiting for you to approve the M-Pesa request.' });
+  }
+  if (payment.status !== 'paid') {
+    return res.json({ status: payment.status, message: 'This payment was not completed. Start a new payment.' });
+  }
+  if (!req.user.video_activated_at) {
+    await db.prepare('UPDATE users SET video_activated_at = ? WHERE id = ? AND video_activated_at IS NULL')
+      .run(payment.paid_at || nowIso(), req.user.id);
+  }
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  return res.json({ status: 'paid', active: true, user: publicUser(user), message: 'Video tab activated. You can now watch and earn daily.' });
+}));
+
+router.get('/today', requireVideoAccess, wrap(async (req, res) => {
   const video = await todayVideo();
   if (!video) throw new HttpError(404, 'No video is scheduled today. Check back tomorrow.');
   res.json({
     video: await videoPayload(req.user.id, video),
-    taskRewards: VIDEO_TASK_REWARDS,
+    taskRewards: req.user.status === 'active' ? VIDEO_TASK_REWARDS : {},
     maxRewardCents: VIDEO_MAX_REWARD_CENTS,
+    trial: req.user.status === 'active' ? null : videoTrialInfo(req.user),
+    videoAccess: videoAccessInfo(req.user),
   });
 }));
 
-router.post('/:id/watch', requireActive, wrap(async (req, res) => {
+router.post('/:id/watch', requireVideoAccess, wrap(async (req, res) => {
   const video = await todayVideo();
   const videoId = Number(req.params.id);
   if (!video || video.id !== videoId) throw new HttpError(404, 'This video is not available today.');
@@ -100,7 +191,7 @@ router.post('/:id/watch', requireActive, wrap(async (req, res) => {
   });
 }));
 
-router.post('/:id/finish', requireActive, wrap(async (req, res) => {
+router.post('/:id/finish', requireVideoAccess, wrap(async (req, res) => {
   const video = await todayVideo();
   const videoId = Number(req.params.id);
   if (!video || video.id !== videoId) throw new HttpError(404, 'This video is not available today.');

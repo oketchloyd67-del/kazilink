@@ -54,7 +54,7 @@ async function myEnrollments(userId) {
   return rows.map((row) => ({ ...enrollmentPayload(row), slug: row.slug, title: row.title }));
 }
 
-async function activateEnrollment(userId, course, payment) {
+export async function activateEnrollment(userId, course, payment) {
   const now = new Date();
   const existing = await db.prepare('SELECT * FROM training_enrollments WHERE user_id = ? AND course_id = ?')
     .get(userId, course.id);

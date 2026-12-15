@@ -112,6 +112,7 @@ function requireLiveOrSandbox(creds) {
 
 const DESCRIPTIONS = {
   activation: 'KaziLink account activation',
+  video: 'KaziLink video tab activation',
   sudoku: 'KaziLink Sudoku entry',
   training: 'KaziLink training enrollment',
 };

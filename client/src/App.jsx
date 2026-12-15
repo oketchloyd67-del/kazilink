@@ -29,6 +29,7 @@ function RequireAuth({ children }) {
   const location = useLocation();
   if (loading) return <BootSkeleton />;
   if (!user) return <Navigate to="/" replace state={{ from: location.pathname }} />;
+  if (user.role === 'admin') return <Navigate to="/admin" replace />;
   return children;
 }
 

@@ -54,10 +54,12 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const expired = params.get('expired');
+  const registered = params.get('registered');
 
   useEffect(() => {
     if (expired) push('Your session expired because you were away. Please log in again.', 'info');
-  }, [expired, push]);
+    if (registered) push('Account created. Enter your email/username and password to log in.', 'success', 7000);
+  }, [expired, registered, push]);
 
   const submitCredentials = async (event) => {
     event.preventDefault();
@@ -146,7 +148,6 @@ export function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [refCode, setRefCode] = useState('');
-  const { login } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -173,13 +174,12 @@ export function SignupPage() {
     }
     setLoading(true);
     try {
-      const data = await api('/auth/signup', {
+      await api('/auth/signup', {
         method: 'POST',
         body: { ...form, deviceId: getDeviceId(), ref: refCode || undefined },
       });
-      login(data.user);
-      push(`${timeGreeting()}, @${data.user.username}. Your account is ready — activate it to unlock everything.`, 'success', 7000);
-      navigate('/app', { replace: true });
+      push('Account created. Log in with your credentials to continue.', 'success', 7000);
+      navigate('/login?registered=1', { replace: true });
     } catch (err) {
       setError(err.message);
       window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
+import { useAuth } from '../context.jsx';
 import { formatKes } from '../lib.js';
 import { useAutoRefreshOnReconnect, useDocumentTitle, useResource } from '../hooks.js';
 import {
@@ -120,8 +121,123 @@ function TaskModal({ open, task, video, onClose, onSubmitted }) {
   );
 }
 
+function VideoActivationPanel({ onActivated }) {
+  const { user, setUser } = useAuth();
+  const { push } = useToast();
+  const [info, setInfo] = useState(null);
+  const [phone, setPhone] = useState('');
+  const [payment, setPayment] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    api('/videos/activation').then((data) => {
+      setInfo(data);
+      setPhone(data.phone || user?.phone || '');
+    }).catch((err) => setFormError(err.message));
+  }, [user?.phone]);
+
+  const check = useCallback(async () => {
+    if (!payment) return;
+    setChecking(true);
+    try {
+      const result = await api(`/videos/activation/payment/${payment.paymentId}`);
+      if (result.status === 'paid') {
+        if (result.user) setUser(result.user);
+        push(result.message || 'Video tab activated.', 'success', 7000);
+        onActivated?.();
+      } else if (result.status === 'failed' || result.status === 'cancelled') {
+        setFormError(result.message || 'The payment was not completed. You can try again.');
+        setPayment(null);
+      }
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setChecking(false);
+    }
+  }, [payment, onActivated, push, setUser]);
+
+  useEffect(() => {
+    if (!payment) return undefined;
+    const timer = window.setInterval(check, 4500);
+    return () => window.clearInterval(timer);
+  }, [payment, check]);
+
+  const initiate = async (event) => {
+    event.preventDefault();
+    setFormError('');
+    setBusy(true);
+    try {
+      const result = await api('/videos/activation/initiate', { method: 'POST', body: { phone } });
+      setPayment(result);
+      push(result.message, 'info', 6000);
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const feeCents = info?.feeCents ?? 4500;
+
+  return (
+    <div className="page-body activation-wrap">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Activate the video tab</h1>
+          <p>Your 3-day free video trial has ended.</p>
+        </div>
+      </div>
+      <div className="activation-hero">
+        <h2>Continue watching and earning</h2>
+        <p>Pay once to activate this tab. You will still see one video per day. Activate your account for KSh 100 to also unlock creator tasks, WhatsApp status, affiliate marketing, Sudoku and more.</p>
+        <div className="fee-line">
+          <span>One-time video tab activation</span>
+          <strong>{formatKes(feeCents)}</strong>
+        </div>
+      </div>
+      <section className="card">
+        {formError && <div className="mini-note warn mb-2" role="alert">{formError}</div>}
+        {payment ? (
+          <div className="pay-wait" role="status" aria-live="polite">
+            <div className="pulse-ring"><Spinner label="Waiting for M-Pesa" /></div>
+            <h3>Check your phone</h3>
+            <p>Approve the KSh {(payment.amountCents / 100).toLocaleString('en-KE')} request on <strong>{payment.maskedPhone}</strong>. This page unlocks automatically.</p>
+            <div className="wait-actions">
+              <button type="button" className="btn btn-primary btn-sm" onClick={check} disabled={checking}>
+                {checking ? <><Spinner small label="Checking payment" /> Checking…</> : <><Icon name="refresh" size={14} /> I have approved it</>}
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPayment(null)} disabled={checking}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <form className="stack" onSubmit={initiate}>
+            <Field label="M-Pesa phone number" hint="The number that will receive the payment prompt.">
+              <input className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712 345 678" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+            </Field>
+            <button type="submit" className="btn btn-activate btn-lg btn-block" disabled={busy}>
+              {busy ? <><Spinner small label="Sending M-Pesa request" /> Sending request to M-Pesa…</> : <>Pay {formatKes(feeCents)} &amp; activate video tab</>}
+            </button>
+          </form>
+        )}
+      </section>
+      <div className="card mt-3">
+        <div className="row-between wrap">
+          <div>
+            <strong className="small">Unlock all other tasks too</strong>
+            <p className="tiny muted mt-1">Account activation is KSh 100 and unlocks creator tasks, WhatsApp status, affiliate marketing, Sudoku and the Academy.</p>
+          </div>
+          <Link to="/app/activate" className="btn btn-ghost btn-sm mt-2">Activate account</Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Videos() {
   useDocumentTitle('Watch & earn');
+  const { user } = useAuth();
   const { data, loading, error, stale, reload } = useResource('/videos/today');
   const [watched, setWatched] = useState(0);
   const [paid, setPaid] = useState(false);
@@ -186,11 +302,12 @@ export default function Videos() {
 
   if (loading && !data) return <PageSkeleton label="Loading today's video" cards={1} />;
   if (error && !data) {
-    const needsActivation = error.status === 403;
+    if (error.code === 'VIDEO_ACTIVATION_REQUIRED' || error.data?.code === 'VIDEO_ACTIVATION_REQUIRED') {
+      return <VideoActivationPanel onActivated={reload} />;
+    }
     return (
       <div className="page-body">
         <ErrorState error={error} onRetry={reload} title="Today's video did not load" />
-        {needsActivation && <div className="center mt-2"><Link to="/app/activate" className="btn btn-activate">Activate your account</Link></div>}
       </div>
     );
   }
@@ -206,6 +323,9 @@ export default function Videos() {
   const duration = video.durationSeconds || 1;
   const progress = Math.min(100, Math.round((watched / duration) * 100));
   const tasks = video.tasks || [];
+  const active = user?.status === 'active';
+  const trial = data.trial;
+  const videoActivated = Boolean(user?.videoAccess?.activated);
 
   return (
     <div className="page-body">
@@ -218,6 +338,21 @@ export default function Videos() {
       </div>
 
       {stale && <StaleNotice onRetry={reload} />}
+
+      {!active && !videoActivated && trial?.eligible && trial.day > 0 && (
+        <div className="mini-note mb-3">
+          <strong>Free video trial · Day {trial.day} of {trial.trialDays}.</strong>{' '}
+          Watch today&apos;s video and earn. From day 4, activate the video tab for KSh 45 to continue, or activate your account for KSh 100 to unlock all other tasks too.{' '}
+          <Link to="/app/activate" className="link-btn">Activate account</Link>
+        </div>
+      )}
+      {!active && videoActivated && (
+        <div className="mini-note mb-3">
+          <strong>Video tab active.</strong>{' '}
+          Creator tasks and the other earning features need account activation for KSh 100.{' '}
+          <Link to="/app/activate" className="link-btn">Activate account</Link>
+        </div>
+      )}
 
       <div className="video-layout">
         <div>
@@ -302,6 +437,7 @@ export default function Videos() {
             </div>
           </section>
 
+          {active && Object.keys(data.taskRewards || {}).length > 0 && (
           <section className="card" aria-labelledby="tasks-title">
             <div className="card-head">
               <div>
@@ -334,6 +470,14 @@ export default function Videos() {
               })}
             </div>
           </section>
+          )}
+
+          {!active && (
+            <div className="mini-note">
+              <Icon name="lock" size={13} /> Activate your account for KSh 100 to unlock creator tasks and the other earning features.{' '}
+              <Link to="/app/activate" className="link-btn">Activate account</Link>
+            </div>
+          )}
 
           <div className="tip-box">
             <Icon name="info" size={15} />

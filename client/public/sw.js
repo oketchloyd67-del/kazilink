@@ -1,4 +1,4 @@
-const CACHE = 'kazilink-shell-v7';
+const CACHE = 'kazilink-shell-v8';
 const OFFLINE_URL = '/offline.html';
 const CORE = [
   '/',

@@ -1,13 +1,39 @@
 import crypto from 'node:crypto';
 import { db, ensureWallet } from '../db.js';
 import { config } from '../config.js';
-import { HttpError, addMinutes, clientIp, maskEmail, nowIso, randomToken, sha256 } from '../lib/util.js';
+import { HttpError, addMinutes, clientIp, maskEmail, nowIso, randomToken, sha256, todayKey } from '../lib/util.js';
 import { pushToUser } from './push.js';
 
 export function coarseLocation(ip) {
   if (!ip) return '';
   if (ip.includes(':')) return ip.split(':').slice(0, 4).join(':');
   return ip.split('.').slice(0, 3).join('.');
+}
+
+export function videoTrialInfo(user) {
+  const trialDays = 3;
+  if (!user) return { eligible: false, active: false, daysLeft: 0, trialDays, day: 0, expired: false };
+  if (user.status === 'active') return { eligible: true, active: true, daysLeft: 0, trialDays, day: 0, expired: false };
+  if (user.video_activated_at) return { eligible: true, active: false, daysLeft: 0, trialDays, day: 0, expired: false };
+  if (user.status !== 'inactive' || !user.created_at) return { eligible: false, active: false, daysLeft: 0, trialDays, day: 0, expired: false };
+  const start = Date.parse(`${todayKey(new Date(user.created_at))}T00:00:00Z`);
+  const today = Date.parse(`${todayKey()}T00:00:00Z`);
+  const dayIndex = Math.floor((today - start) / 86_400_000);
+  const day = dayIndex + 1;
+  if (dayIndex < 0 || dayIndex >= trialDays) return { eligible: false, active: false, daysLeft: 0, trialDays, day, expired: dayIndex >= trialDays };
+  return { eligible: true, active: false, daysLeft: trialDays - dayIndex, trialDays, day, expired: false };
+}
+
+export function videoAccessInfo(user) {
+  const trial = videoTrialInfo(user);
+  const accountActive = user?.status === 'active';
+  const activated = Boolean(user?.video_activated_at);
+  return {
+    eligible: accountActive || activated || trial.eligible,
+    accountActive,
+    activated,
+    trial,
+  };
 }
 
 export function publicUser(user) {
@@ -28,6 +54,9 @@ export function publicUser(user) {
     avatarUrl: user.avatar_url || null,
     createdAt: user.created_at,
     activatedAt: user.activated_at,
+    videoActivatedAt: user.video_activated_at || null,
+    videoTrial: videoTrialInfo(user),
+    videoAccess: videoAccessInfo(user),
   };
 }
 
@@ -91,6 +120,18 @@ export function requireActive(req, res, next) {
     return res.status(403).json({ error: 'Activate your account to unlock this feature.', code: 'ACTIVATION_REQUIRED' });
   }
   next();
+}
+
+export function requireVideoAccess(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Please log in to continue.' });
+  const access = videoAccessInfo(req.user);
+  if (access.eligible) return next();
+  return res.status(403).json({
+    error: 'Your 3-day free video trial has ended. Activate the video tab for KSh 45 to continue, or activate your account for KSh 100 to unlock all tasks.',
+    code: 'VIDEO_ACTIVATION_REQUIRED',
+    trialExpired: true,
+    trial: access.trial,
+  });
 }
 
 export function requireAdmin(req, res, next) {

@@ -14,7 +14,7 @@ const TERMS = [
   },
   {
     title: '2. Activation and fees',
-    body: 'New accounts start inactive and must complete the one-time activation payment of KSh 100 before earning features and the Academy are unlocked. Course fees are KSh 1,200 for Cyber Security Fundamentals, KSh 1,800 for Web Development and KSh 2,500 for Penetration Testing, each covering a three-month term. Fees are shown before every payment.',
+    body: 'New accounts start inactive. Each new account can watch one video per day for 3 days. On the fourth day the video tab must be activated with a one-time payment of KSh 45 to continue earning from videos. Full account activation costs a one-time payment of KSh 100 and unlocks the other earning features and the Academy. Course fees are KSh 1,200 for Cyber Security Fundamentals, KSh 1,800 for Web Development and KSh 2,500 for Penetration Testing, each covering a three-month term. Fees are shown before every payment.',
   },
   {
     title: '3. Earning, verification and payouts',

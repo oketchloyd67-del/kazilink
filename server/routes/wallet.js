@@ -2,7 +2,7 @@ import express from 'express';
 import { db, ensureWallet, getWallet } from '../db.js';
 import { WITHDRAW_BUCKETS, config } from '../config.js';
 import { HttpError, normalizePhone, nowIso, todayKey, wrap } from '../lib/util.js';
-import { createUserNotification, requireActive, requireAuth } from '../services/auth.js';
+import { createUserNotification, requireActive, requireAuth, videoTrialInfo } from '../services/auth.js';
 import { sendWithdrawalEmail } from '../services/email.js';
 import { ensureDailyProduct, ensureDailyVideo } from '../seed.js';
 
@@ -127,6 +127,7 @@ router.get('/dashboard', requireAuth, wrap(async (req, res) => {
       email: req.user.email,
       phone: req.user.phone,
       status: req.user.status,
+      videoTrial: videoTrialInfo(req.user),
     },
     wallet: {
       balanceCents: wallet.balance_cents,

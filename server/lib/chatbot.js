@@ -2,8 +2,8 @@ const ARTICLES = [
   {
     id: 'activation',
     title: 'Account activation',
-    keywords: ['activate', 'activation', 'inactive', '100', 'unlock', 'fee', 'account active'],
-    answer: 'Activation is a one-time payment of KSh 100. Open Activation, confirm your M-Pesa number, and approve the STK prompt on your phone. Once your payment is approved, your account is active and videos, creator tasks, WhatsApp status tasks, affiliate marketing, Sudoku and the Academy are unlocked.',
+    keywords: ['activate', 'activation', 'inactive', '100', '45', 'unlock', 'fee', 'account active'],
+    answer: 'Account activation is a one-time payment of KSh 100. Open Activation, confirm your M-Pesa number, and approve the STK prompt on your phone. Once your payment is approved, your account is active and creator tasks, WhatsApp status tasks, affiliate marketing, Sudoku and the Academy are unlocked. The video tab has a separate activation of KSh 45 after a 3-day free trial of one video per day.',
     followUps: ['Why is my account inactive?', 'I did not receive the activation code', 'What does activation unlock?'],
   },
   {

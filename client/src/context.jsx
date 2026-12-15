@@ -6,7 +6,8 @@ export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // No auto-login on app open. Users must enter their credentials on the login page.
+  const [loading, setLoading] = useState(false);
   const hiddenAt = useRef(null);
   const loggingOut = useRef(false);
 
@@ -22,8 +23,6 @@ export function AuthProvider({ children }) {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => { refresh(); }, [refresh]);
 
   const login = useCallback((nextUser) => {
     setUser(nextUser);

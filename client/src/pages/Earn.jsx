@@ -1,5 +1,6 @@
 import { Link, useOutletContext } from 'react-router-dom';
 import { useDocumentTitle, useResource } from '../hooks.js';
+import { useAuth } from '../context.jsx';
 import { FEATURES } from '../components/Shell.jsx';
 import { ErrorState, Icon, PageSkeleton, StaleNotice } from '../components/ui.jsx';
 
@@ -29,6 +30,7 @@ const GUIDE = {
 export default function Earn() {
   useDocumentTitle('Earn');
   const { promptActivation } = useOutletContext() || {};
+  const { user } = useAuth();
   const { data, loading, error, stale, reload } = useResource('/features');
 
   if (loading && !data) return <PageSkeleton label="Loading earning options" cards={2} />;
@@ -61,6 +63,7 @@ export default function Earn() {
 
       <div className="stack">
         {FEATURES.map((feature) => {
+          const unlocked = active || (feature.key === 'videos' && user?.videoAccess?.eligible);
           const content = (
             <div className="dash-grid" style={{ alignItems: 'center' }}>
               <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
@@ -113,9 +116,9 @@ export default function Earn() {
                 </div>
               </div>
               <div className="row wrap" style={{ gridColumn: '1 / -1', marginTop: 2 }}>
-                {active ? (
+                {unlocked ? (
                   <Link to={feature.path} className="btn btn-primary btn-sm">
-                    Open {feature.label} <Icon name="arrowRight" size={14} />
+                    {active ? `Open ${feature.label}` : 'Watch today’s free video'} <Icon name="arrowRight" size={14} />
                   </Link>
                 ) : (
                   <button
@@ -130,7 +133,7 @@ export default function Earn() {
             </div>
           );
           return (
-            <section className={`card ${active ? '' : 'flat'}`} key={feature.key} aria-labelledby={`earn-${feature.key}`}>
+            <section className={`card ${unlocked ? '' : 'flat'}`} key={feature.key} aria-labelledby={`earn-${feature.key}`}>
               <span id={`earn-${feature.key}`} className="sr-only">{feature.label}</span>
               {content}
             </section>

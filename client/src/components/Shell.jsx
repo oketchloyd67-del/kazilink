@@ -6,7 +6,7 @@ import { formatKes, timeAgo } from '../lib.js';
 import { enablePush, notificationState, pushSupported } from '../push.js';
 import { Icon, Modal, Spinner, useToast } from './ui.jsx';
 import Avatar from './Avatar.jsx';
-import { LegalLinks } from './Global.jsx';
+import { LegalLinks, WhatsAppButton } from './Global.jsx';
 
 export const FEATURES = [
   { key: 'videos', path: '/app/videos', label: 'Watch & earn', desc: 'Daily video plus creator tasks', icon: 'play', color: '#5b3df5', bg: '#f0edff' },
@@ -31,6 +31,8 @@ export default function Shell() {
   const { push: toast } = useToast();
 
   const active = user?.status === 'active';
+  // The video tab opens its own page, which shows the 3-day trial or the KSh 45 video activation paywall.
+  const featureUnlocked = (feature) => active || feature.key === 'videos';
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -94,7 +96,7 @@ export default function Shell() {
 
   const onFeatureClick = (feature) => {
     setDrawerOpen(false);
-    if (!active) {
+    if (!featureUnlocked(feature)) {
       setLockedFeature(feature);
       return;
     }
@@ -121,7 +123,7 @@ export default function Shell() {
         <Icon name={feature.icon} size={14} />
       </span>
       <span>{feature.label}</span>
-      {!active && <Icon name="lock" size={13} className="nav-lock" />}
+      {!featureUnlocked(feature) && <Icon name="lock" size={13} className="nav-lock" />}
     </button>
   );
 
@@ -147,7 +149,7 @@ export default function Shell() {
         <div className="nav-group">
           <span className="nav-label">Earning features</span>
           {FEATURES.map((feature) => (
-            active ? navLink(feature.path, feature.label, feature.icon) : (
+            featureUnlocked(feature) ? navLink(feature.path, feature.label, feature.icon) : (
               <button key={feature.key} className="nav-link" style={{ border: 'none', background: 'none', width: '100%' }} onClick={() => setLockedFeature(feature)}>
                 <Icon name={feature.icon} size={17} />
                 <span>{feature.label}</span>
@@ -280,6 +282,10 @@ export default function Shell() {
               <button className="nav-link" style={{ border: 'none', background: 'none', width: '100%' }} onClick={() => logout()}>
                 <Icon name="logout" size={17} /> Log out
               </button>
+              <div className="drawer-legal">
+                <LegalLinks className="legal-links-stack" />
+                <p className="tiny muted">© {new Date().getFullYear()} KaziLink</p>
+              </div>
             </div>
             <div style={{ marginTop: 'auto' }}>
               <p className="tiny muted">Sessions expire after 20 minutes of inactivity or when you log out.</p>
@@ -287,6 +293,8 @@ export default function Shell() {
           </aside>
         </>
       )}
+
+      <WhatsAppButton />
 
       <Modal
         open={Boolean(lockedFeature)}

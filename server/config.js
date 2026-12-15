@@ -33,6 +33,7 @@ export const config = {
   cookieName: 'kazi_sid',
 
   activationFeeCents: int(process.env.ACTIVATION_FEE_CENTS, 10000),
+  videoActivationFeeCents: int(process.env.VIDEO_ACTIVATION_FEE_CENTS, 4500),
   referralCommissionPercent: 20,
   currency: 'KES',
   whatsappChannelUrl: process.env.WHATSAPP_CHANNEL_URL || 'https://whatsapp.com/channel/0029VbEA4yK4NVidGpkDQP08',
@@ -62,8 +63,9 @@ export const config = {
     apiKey: process.env.TUMA_API_KEY || '',
     email: process.env.TUMA_EMAIL || '',
     webhookSecret: process.env.TUMA_WEBHOOK_SECRET || '',
-    // Each status call costs a Tuma credit, so polling Tuma is off by default. The callback is the source of truth.
-    statusFallback: process.env.TUMA_STATUS_FALLBACK === '1',
+    // Each status call costs a Tuma credit, so polling Tuma is off by default in production.
+    // In local development we poll so sandbox payments complete automatically.
+    statusFallback: process.env.TUMA_STATUS_FALLBACK === '1' || process.env.NODE_ENV !== 'production',
     callbackUrl: (() => {
       const explicit = process.env.TUMA_CALLBACK_URL || '';
       if (/\/api\/payments\/tuma\/(callback|webhook)/.test(explicit)) return explicit;

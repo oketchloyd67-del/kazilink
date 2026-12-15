@@ -174,6 +174,7 @@ export async function seedStatic() {
 
   const settingDefaults = {
     activation_fee_cents: String(config.activationFeeCents),
+    video_activation_fee_cents: String(config.videoActivationFeeCents),
     video_reward_max_cents: '9000',
     status_reward_per_view_cents: '1500',
     sudoku_fee_cents: '3000',
