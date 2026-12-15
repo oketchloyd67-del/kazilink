@@ -657,11 +657,16 @@ html[data-motion="reduced"] .skeleton::after { animation: none; }
   .admin-side { flex-direction: row; align-items: center; padding: 10px 12px; gap: 12px; overflow-x: auto; }
   .admin-side .brand-lockup { padding: 0; }
   .admin-tag { display: none; }
+  .admin-nav { display: none; }
+  .admin-side > :last-child:not(.admin-mobile-menu) { display: none; }
   .admin-shell { position: relative; }
   .admin-mobile-menu { position: absolute; top: 10px; right: 12px; left: auto; z-index: 60; }
      .admin-mobile-menu .btn { width: 44px; height: 44px; padding: 0; border-radius: 12px; }
    @media (max-width: 880px) { .admin-mobile-menu { display: inline-flex !important; } }
    .admin-nav-menu.drawer { display: none; }
+  .admin-side :last-child { display: block; }
+  .admin-side:not(:has(.admin-mobile-menu:hover)) .admin-nav { display: flex; }
+  .admin-side:has(.admin-mobile-menu:hover) .admin-nav { display: none; }
   .admin-nav { flex-direction: row; gap: 3px; }
   .admin-nav button { white-space: nowrap; padding: 7px 9px; font-size: .75rem; }
   .admin-main { padding: 16px; }
@@ -698,6 +703,13 @@ html[data-motion="reduced"] .skeleton::after { animation: none; }
   }
   .admin-nav-menu .admin-nav-menu-links .nav-link:hover:not(.active) { background: #f4f1ff; color: var(--ink); }
   .admin-nav-menu .admin-nav-menu-links .nav-link.active { background: var(--brand-soft); color: var(--brand-dark); font-weight: 750; }
+  .admin-nav-menu.drawer { background: rgba(17,11,32,.96); backdrop-filter: blur(6px); }
+  .admin-nav-menu .drawer-head { background: rgba(255,255,255,.06); border-radius: 14px; padding: 10px 14px; }
+  .admin-nav-menu .drawer-title { color: #fff; }
+  .admin-nav-menu .admin-nav-menu-links { padding: 8px 14px 14px; }
+  .admin-nav-menu .admin-nav-menu-links .nav-link { background: rgba(255,255,255,.05); color: #fff; padding: 13px 12px; }
+  .admin-nav-menu .admin-nav-menu-links .nav-link.active { background: var(--brand); color: #fff; }
+  .admin-nav-menu-foot { background: rgba(255,255,255,.05); border-radius: 12px; padding: 10px 14px; }
   .admin-drawer-window {
     position: absolute; left: 0; right: 0; bottom: 0;
     margin: 0; width: min(360px, 100vw); max-height: min(84vh, 680px);
