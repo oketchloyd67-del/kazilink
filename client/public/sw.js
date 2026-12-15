@@ -1,4 +1,4 @@
-const CACHE = 'kazilink-shell-v6';
+const CACHE = 'kazilink-shell-v7';
 const OFFLINE_URL = '/offline.html';
 const CORE = [
   '/',
@@ -42,7 +42,7 @@ async function offlineFallback(url) {
   if (url && url.pathname.startsWith('/admin')) {
     return (await caches.match('/admin')) || (await caches.match(OFFLINE_URL)) || Response.error();
   }
-  return (await caches.match('/app')) || (await caches.match('/')) || (await caches.match(OFFLINE_URL)) || Response.error();
+  return (await caches.match('/')) || (await caches.match('/app')) || (await caches.match(OFFLINE_URL)) || Response.error();
 }
 
 self.addEventListener('fetch', (event) => {

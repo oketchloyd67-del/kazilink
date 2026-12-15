@@ -12,7 +12,7 @@ const STEPS = [
 
 export default function Landing() {
   const { user } = useAuth();
-  useDocumentTitle('Earn from your phone');
+  useDocumentTitle('');
 
   return (
     <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}>

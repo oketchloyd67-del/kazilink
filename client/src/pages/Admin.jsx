@@ -413,7 +413,7 @@ function Console({ admin, onLogout }) {
             </button>
           ))}
         </nav>
-        <div style={{ marginTop: 'auto' }}>
+        <div className="admin-side-foot">
           <button type="button" className="admin-logout" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.6)', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: '.78rem' }} onClick={onLogout}>
             <Icon name="logout" size={14} /> Log out
           </button>

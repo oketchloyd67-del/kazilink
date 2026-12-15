@@ -117,7 +117,7 @@ export function useAutoRefreshOnReconnect(reload) {
 
 export function useDocumentTitle(title) {
   useEffect(() => {
-    document.title = title ? `${title} · KaziLink` : 'KaziLink — Earn from your phone';
+    document.title = title ? `${title} · KaziLink` : 'KaziLink';
   }, [title]);
 }
 
