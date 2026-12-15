@@ -124,6 +124,7 @@ export default function Admin() {
 
 function Console({ admin, onLogout }) {
   const { push } = useToast();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [tab, setTab] = useState('overview');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -379,7 +380,17 @@ function Console({ admin, onLogout }) {
   };
 
   return (
-    <div className="admin-shell">
+          <div className="admin-shell">
+        <button
+          type="button"
+          className="admin-mobile-menu btn btn-ghost btn-sm"
+          aria-label="Open admin menu"
+          aria-expanded={menuOpen}
+          aria-controls="admin-menu-drawer"
+          onClick={() => setMenuOpen(true)}
+        >
+          <Icon name="menu" size={18} />
+        </button>
       <aside className="admin-side">
         <div className="brand-lockup" style={{ color: '#fff' }}>
           <img src="/img/logo.png" alt="" />
@@ -393,12 +404,48 @@ function Console({ admin, onLogout }) {
               type="button"
               className={tab === item.key ? 'active' : ''}
               aria-current={tab === item.key ? 'page' : undefined}
-              onClick={() => setTab(item.key)}
+              onClick={() => { setTab(item.key); setMenuOpen(false); }}
             >
               <Icon name={item.icon} size={15} />
               {item.label}
             </button>
           ))}
+        </nav>
+        <nav id="admin-menu-drawer" className="hide" aria-hidden="true">
+          <div className="admin-drawer" role="dialog" aria-modal="true" aria-label="Admin menu">
+            <div className="admin-drawer-window">
+              <div className="admin-drawer-head">
+                <div className="admin-drawer-title">Admin console</div>
+                <button
+                  type="button"
+                  className="admin-drawer-close btn btn-icon round"
+                  aria-label="Close admin menu"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <Icon name="close" size={17} />
+                </button>
+              </div>
+              <nav className="admin-drawer-nav" aria-label="Admin sections">
+                {NAV.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={tab === item.key ? 'active' : ''}
+                    aria-current={tab === item.key ? 'page' : undefined}
+                    onClick={() => { setTab(item.key); setMenuOpen(false); }}
+                  >
+                    <Icon name={item.icon} size={17} />
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
+              <div className="admin-drawer-foot">
+                <button type="button" className="admin-drawer-foot-row" onClick={() => { setMenuOpen(false); onLogout(); }}>
+                  <Icon name="logout" size={15} /> Log out
+                </button>
+              </div>
+            </div>
+          </div>
         </nav>
         <div style={{ marginTop: 'auto' }}>
           <button type="button" className="admin-nav" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.6)', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: '.78rem' }} onClick={() => onLogout()}>
