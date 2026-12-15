@@ -6,6 +6,7 @@ import { useDocumentTitle, useResource } from '../hooks.js';
 import {
   BootSkeleton, ErrorState, Field, Icon, Modal, Spinner, StatusPill, useToast,
 } from '../components/ui.jsx';
+import { AdminNavMenu } from '../components/AdminNavMenu.jsx';
 import ChangePassword from '../components/ChangePassword.jsx';
 import { InstallBanner, ADMIN_INSTALL_DISMISS_KEY } from '../components/InstallBanner.jsx';
 
@@ -161,6 +162,8 @@ function Console({ admin, onLogout }) {
   const [replyError, setReplyError] = useState('');
   const [ticketDelete, setTicketDelete] = useState(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
+
+  const handleNavOpen = () => setMenuOpen(true);
 
   const stats = useResource('/admin/stats', { enabled: tab === 'overview' });
   const users = useResource(`/admin/users?q=${encodeURIComponent(search)}&status=${userStatus}`, { enabled: tab === 'users' });
@@ -411,48 +414,21 @@ function Console({ admin, onLogout }) {
             </button>
           ))}
         </nav>
-        <nav id="admin-menu-drawer" className="hide" aria-hidden="true">
-          <div className="admin-drawer" role="dialog" aria-modal="true" aria-label="Admin menu">
-            <div className="admin-drawer-window">
-              <div className="admin-drawer-head">
-                <div className="admin-drawer-title">Admin console</div>
-                <button
-                  type="button"
-                  className="admin-drawer-close btn btn-icon round"
-                  aria-label="Close admin menu"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <Icon name="close" size={17} />
-                </button>
-              </div>
-              <nav className="admin-drawer-nav" aria-label="Admin sections">
-                {NAV.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={tab === item.key ? 'active' : ''}
-                    aria-current={tab === item.key ? 'page' : undefined}
-                    onClick={() => { setTab(item.key); setMenuOpen(false); }}
-                  >
-                    <Icon name={item.icon} size={17} />
-                    {item.label}
-                  </button>
-                ))}
-              </nav>
-              <div className="admin-drawer-foot">
-                <button type="button" className="admin-drawer-foot-row" onClick={() => { setMenuOpen(false); onLogout(); }}>
-                  <Icon name="logout" size={15} /> Log out
-                </button>
-              </div>
-            </div>
-          </div>
-        </nav>
         <div style={{ marginTop: 'auto' }}>
-          <button type="button" className="admin-nav" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.6)', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: '.78rem' }} onClick={() => onLogout()}>
+          <button type="button" className="admin-nav" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.6)', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: '.78rem' }} onClick={onLogout}>
             <Icon name="logout" size={14} /> Log out
           </button>
         </div>
       </aside>
+      {menuOpen && (
+        <AdminNavMenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          onSelect={(key) => { setTab(key); setMenuOpen(false); }}
+          activeKey={tab}
+          onLogout={onLogout}
+        />
+      )}
 
       <main id="main" className="admin-main">
         <div style={{ maxWidth: 460 }}><AdminInstallPrompt /></div>
