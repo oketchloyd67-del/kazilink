@@ -384,22 +384,21 @@ function Console({ admin, onLogout }) {
 
   return (
           <div className="admin-shell">
-        <button
-          type="button"
-          className="admin-mobile-menu btn btn-ghost btn-sm"
-          aria-label="Open admin menu"
-          aria-expanded={menuOpen}
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((v) => !v)}
-        >
-          <Icon name={menuOpen ? 'close' : 'menu'} size={18} />
-        </button>
       <aside className="admin-side">
         <div className="brand-lockup" style={{ color: '#fff' }}>
           <img src="/img/logo.png" alt="" />
           KaziLink
         </div>
         <span className="admin-tag">Admin console</span>
+        <button
+          type="button"
+          className="admin-mobile-menu btn btn-ghost btn-sm"
+          aria-label="Open admin menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          <Icon name={menuOpen ? 'close' : 'menu'} size={18} />
+        </button>
         <nav className="admin-nav" aria-label="Admin sections">
           {NAV.map((item) => (
             <button
